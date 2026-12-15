@@ -44,7 +44,7 @@ let find_common_ancestor (t : tree) (nodes : nodeset) : node =
   assert (not (Siloc.is_empty nodes));
   (* Ensure all nodes in the set have the same depth *)
   let depth =
-    Siloc.fold (fun n -> min (Miloc.find n t).depth) nodes Stdlib.Int.max_int
+    Siloc.fold (fun n -> min (Miloc.find n t).Tree.depth) nodes Stdlib.Int.max_int
   in
   let nodes = Siloc.map (parent_at_depth depth t) nodes in
   (* Replace each node by its parent until we get a singleton *)
@@ -52,7 +52,7 @@ let find_common_ancestor (t : tree) (nodes : nodeset) : node =
     if Siloc.is_singleton nodes then Siloc.any nodes
     else
       nodes
-      |> Siloc.map (fun n -> (Option.get (Miloc.find n t).parent).data)
+      |> Siloc.map (fun n -> (Option.get (Miloc.find n t).Tree.parent).Tree.data)
       |> loop
   in
   loop nodes
@@ -61,7 +61,7 @@ let find_common_ancestor (t : tree) (nodes : nodeset) : node =
 (* Compute variable occurrences in expressions and instructions *)
 
 let variables_in_gvar x (acc : Spv.t) : Spv.t =
-  if x.v_kind <> Const then Spv.add x acc else acc
+  if x.v_kind <> Wsize.Const then Spv.add x acc else acc
 
 let variables_in_pexpr = rvars_e variables_in_gvar
 let variables_in_pexprs = rvars_es variables_in_gvar
@@ -125,7 +125,7 @@ let get_declaration_sites (fd : _ pfunc) : Spv.t Miloc.t =
     | Some t ->
         List.fold_left
           (fun occ x ->
-            Mpv.modify_def Siloc.empty (L.unloc x) (Siloc.add t.data) occ)
+            Mpv.modify_def Siloc.empty (L.unloc x) (Siloc.add t.Tree.data) occ)
           occ fd.f_ret
   in
   (* Remove function arguments as they must not be declared *)

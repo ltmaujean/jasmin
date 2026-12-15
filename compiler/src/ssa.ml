@@ -50,7 +50,7 @@ and written_vars_stmt allvars w s = List.fold_left (written_vars_instr allvars) 
 let ir (m: names) (x: var) (y: var) : (unit, 'asm) instr =
   let x = Mv.find_default x x m in
   let v u = L.mk_loc L._dummy u in
-  let i_desc = Cassgn (Lvar (v y), AT_phinode, y.v_ty, Pvar (gkvar (v x))) in
+  let i_desc = Cassgn (Lvar (v y), E.AT_phinode, y.v_ty, Pvar (gkvar (v x))) in
   { i_desc ; i_info = () ; i_loc = L.i_dummy ; i_annot = [] }
 
 let split_live_ranges (allvars: bool) (f: ('info, 'asm) func) : (unit, 'asm) func =
@@ -120,7 +120,7 @@ let remove_phi_nodes (f: ('info, 'asm) func) : ('info, 'asm) func =
     function
     | Cassgn (x, tg, _, e) as i ->
       (match tg with
-       | AT_phinode ->
+       | E.AT_phinode ->
          (match x, e with
           | Lvar v, Pvar v' when is_gkvar v' ->
             if L.unloc v = L.unloc v'.gv then None else

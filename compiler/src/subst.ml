@@ -211,8 +211,8 @@ let int_of_op2 ?loc o =
   | Oadd Op_int -> Z.add
   | Omul Op_int -> Z.mul
   | Osub Op_int -> Z.sub
-  | Odiv(sg, Op_int) -> if sg = Unsigned then Z.fdiv else Z.div
-  | Omod(sg, Op_int) -> if sg = Unsigned then zremu else Z.rem
+  | Odiv(sg, Op_int) -> if sg = Wsize.Unsigned then Z.fdiv else Z.div
+  | Omod(sg, Op_int) -> if sg = Wsize.Unsigned then zremu else Z.rem
   | Olsl Op_int -> shift_left ?loc
   | Oasr Op_int -> shift_right ?loc
   | _     -> hierror ?loc "operator %s not allowed in array size (only standard arithmetic operators and modulo are allowed)" (PrintCommon.string_of_op2 o)

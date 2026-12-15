@@ -9,7 +9,7 @@ end
 let atoI armv8a_decl =
   let open Prog in
   let mk_var k t s =
-    V.mk s (Reg(k,Direct)) (Conv.ty_of_cty (Type.atype_of_ltype t)) L._dummy [] in
+    V.mk s (Wsize.Reg(k,Wsize.Direct)) (Conv.ty_of_cty (Type.atype_of_ltype t)) L._dummy [] in
   match Arch_extra.MkAToIdent.mk armv8a_decl mk_var with
   | Utils0.Error e ->
       let e = Conv.error_of_cerror (Printer.pp_err ~debug:true) e in
@@ -45,7 +45,7 @@ module Armv8a (Lowering_params : Armv8a_input) = struct
 
   let is_ct_asm_extra (_o : extra_op) = true
 
-  let not_saved_stack = (Armv8a_params.armv8a_liparams atoI).lip_not_saved_stack
+  let not_saved_stack = (Armv8a_params.armv8a_liparams atoI).Linearization.lip_not_saved_stack
 
   let pp_asm = Pp_arm_v8a.print_prog
 

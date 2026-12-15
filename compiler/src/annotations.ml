@@ -7,11 +7,11 @@ type wsize = Wsize.wsize
 
 let int_of_ws = function
   | Wsize.U8 -> 8
-  | U16  -> 16
-  | U32  -> 32
-  | U64  -> 64
-  | U128 -> 128
-  | U256 -> 256
+  | Wsize.U16  -> 16
+  | Wsize.U32  -> 32
+  | Wsize.U64  -> 64
+  | Wsize.U128 -> 128
+  | Wsize.U256 -> 256
 
 let string_of_ws ws = Format.sprintf "u%i" (int_of_ws ws)
 
@@ -61,5 +61,5 @@ let has_wint annot =
   BatList.find_map_opt (fun (k, _) ->
     let s = Location.unloc k in
     if String.equal s sint then Some Wsize.Signed
-    else if String.equal s uint then Some Unsigned
+    else if String.equal s uint then Some Wsize.Unsigned
     else None) annot

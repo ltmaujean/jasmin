@@ -34,7 +34,7 @@ module Arm_core (C : Arm_core_sig) = struct
 
   let is_ct_asm_op (o : asm_op) =
     match o with
-    | ARM_op( (SDIV  | UDIV), _) -> false
+    | Arm_instr_decl.ARM_op( (Arm_instr_decl.SDIV  | Arm_instr_decl.UDIV), _) -> false
     | _ -> true
 
   (* All of the extra ops compile into CT instructions (no DIV). *)
@@ -57,7 +57,7 @@ module Arm (Lowering_params : Arm_input) : Arch_full.Core_arch
      Here we assume it's just a variable register. *)
 
   let not_saved_stack =
-    (Arm_params.arm_liparams core atoI).lip_not_saved_stack
+    (Arm_params.arm_liparams core atoI).Linearization.lip_not_saved_stack
 
   let pp_asm = Pp_arm_m4.print_prog core
 

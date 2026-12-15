@@ -21,7 +21,7 @@ let pp_aligned fmt =
   function
   | Memory_model.Aligned ->
      Format.fprintf fmt "#aligned "
-  | Unaligned -> ()
+  | Memory_model.Unaligned -> ()
 
 (* -------------------------------------------------------------------- *)
 

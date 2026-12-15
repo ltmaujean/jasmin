@@ -7,7 +7,7 @@ let with_var k x = { k with vars = Sv.add x k.vars }
 let with_fun k f = { k with funs = Sf.add f k.funs }
 
 let inspect_gvar k { gs; gv } =
-  match gs with Slocal -> k | Sglob -> with_var k (L.unloc gv)
+  match gs with E.Slocal -> k | E.Sglob -> with_var k (L.unloc gv)
 
 let rec inspect_e k = function
   | Pconst _ | Pbool _ | Parr_init _ -> k
@@ -82,7 +82,7 @@ let slice fs (gd, fds) =
       (fun fd ->
         if List.mem fd.f_name.fn_name fs || not (FInfo.is_export fd.f_cc) then
           fd
-        else { fd with f_cc = Internal })
+        else { fd with f_cc = FInfo.Internal })
       fds
   in
   (gd, fds)

@@ -128,7 +128,7 @@ module SCT = struct
       ws *> arrow *> typs >>= fun results -> return { arguments; results }
 
     let string s =
-      match parse_string ~consume:All signature s with
+      match parse_string ~consume:Angstrom.Consume.All signature s with
       | Ok v -> Some v
       | Error rule ->
           warning Always Location.i_dummy
@@ -138,7 +138,7 @@ module SCT = struct
 
   let get_signature a =
     Option.bind (Annotations.get "sct" a) (function
-      | Some { pl_desc = Astring s; _ } -> Parse.string s
+      | Some { L.pl_desc = Annotations.Astring s; _ } -> Parse.string s
       | _ -> None)
 end
 
@@ -190,7 +190,7 @@ module CT = struct
       ws *> arrow *> out_typs >>= fun results -> return { arguments; results }
 
     let string s =
-      match parse_string ~consume:All signature s with
+      match parse_string ~consume:Angstrom.Consume.All signature s with
       | Ok v -> Some v
       | Error rule ->
           warning Always Location.i_dummy
@@ -200,14 +200,14 @@ module CT = struct
 
   let get_signature a =
     Option.bind (Annotations.get "ct" a) (function
-      | Some { pl_desc = Astring s; _ } -> Parse.string s
+      | Some { L.pl_desc = Annotations.Astring s; _ } -> Parse.string s
       | _ -> None)
 end
 
 module SCT2CT = struct
   let typ = function
     | SCT.Msf -> [ CT.public ]
-    | Direct lvl | Indirect { value = lvl } -> [ lvl.normal ]
+    | SCT.Direct lvl | SCT.Indirect { value = lvl } -> [ lvl.SCT.normal ]
 
   let signature s =
     { arguments = List.map typ s.arguments; results = List.map typ s.results }

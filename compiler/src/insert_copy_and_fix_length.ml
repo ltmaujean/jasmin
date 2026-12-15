@@ -42,7 +42,7 @@ let rec fix_length_eassert e =
     let e = List.hd es in
     let ty = Typing.type_of_expr e in
     let len = Conv.cz_of_int (size_of ty) in
-    let o = match o with Ois_arr_init _ -> Operators.Ois_arr_init len | Ois_barr_init _ -> Ois_barr_init len in
+    let o = match o with Operators.Ois_arr_init _ -> Operators.Ois_arr_init len | Operators.Ois_barr_init _ -> Operators.Ois_barr_init len in
     PappN_safety(o, es)
   | Pis_var_init _ | Pis_mem_init _ -> e
   | Pand(e1, e2) -> Pand (fix_length_eassert e1, fix_length_eassert e2)

@@ -160,15 +160,15 @@ let classes_alignment (onfun : funname -> param_info option list) (gtbl: alignme
     if is_gkvar x then
       begin
         let c = Alias.normalize_var alias x' in
-        set ~loc al c.in_var c.scope ws;
+        set ~loc al c.Alias.in_var c.Alias.scope ws;
         if al == Aligned then
-         match c.kind with
-         | Exact range ->
+         match c.Alias.kind with
+         | Alias.Exact range ->
             if (fst range + i) land (size_of_ws ws - 1) <> 0 then
               hierror ~loc:(Lone (L.loc x.gv)) "bad range alignment for %a[%d]: %a was allocated in slot %a, which conflicts with the required alignment (%s)"
                 (Printer.pp_var ~debug:false) x' i
                 (Printer.pp_var ~debug:false) x' Alias.pp_slice c (string_of_ws ws)
-         | Sub ws' ->
+         | Alias.Sub ws' ->
            if not (wsize_le ws ws') then
              hierror ~loc:(Lone (L.loc x.gv)) "@[the access to array %a (aligned on %a) could not be proved to be aligned on %a;@ if you know what you are doing or want to perform an unaligned access,@ you can use “#unaligned”@]"
                (Printer.pp_var ~debug:false) x' PrintCommon.pp_wsize ws' PrintCommon.pp_wsize ws
@@ -252,17 +252,17 @@ let init_slots pd stack_pointers alias coloring fv =
       if is_ty_arr v.v_ty then
         let c = Alias.normalize_var alias v in
         let range =
-          match c.kind with
-          | Exact range -> range
-          | Sub _ ->
+          match c.Alias.kind with
+          | Alias.Exact range -> range
+          | Alias.Sub _ ->
               hierror ~loc:(Lone v.v_dloc) "cannot allocate in the stack the variable “%a” to “%a” with non constant start index"
                     (Printer.pp_var ~debug:false) v
-                    (Printer.pp_var ~debug:false) c.in_var in
-        if c.scope = E.Sglob then
-          add_local v (Direct (c.in_var, r2i range, E.Sglob))
+                    (Printer.pp_var ~debug:false) c.Alias.in_var in
+        if c.Alias.scope = E.Sglob then
+          add_local v (Direct (c.Alias.in_var, r2i range, E.Sglob))
         else
           begin
-            let slot = get_slot coloring c.in_var in
+            let slot = get_slot coloring c.Alias.in_var in
             add_slot slot;
             add_local v (Direct (slot, r2i range, E.Slocal))
           end
@@ -301,7 +301,7 @@ let all_alignment ~funname ~contract pd (ctbl: alignment) alias params lalloc : 
     | Reg (_, Direct) -> None
     | Reg (_, Pointer w) ->
       let c = Alias.normalize_var alias x in
-      assert (V.equal x c.in_var && c.scope = E.Slocal);
+      assert (V.equal x c.Alias.in_var && c.Alias.scope = E.Slocal);
       let pi_ptr =
         match Hv.find lalloc x with
         | RegPtr p -> p
@@ -313,7 +313,7 @@ let all_alignment ~funname ~contract pd (ctbl: alignment) alias params lalloc : 
         match Ms.find x.v_name contract with
         | exception Not_found -> pi_align
         | ws ->
-          if wsize_cmp ws pi_align.ac_strict.get_ws == Lt then
+          if wsize_cmp ws pi_align.ac_strict.get_ws == Datatypes.Lt then
             hierror ~funname ~loc:(Lone x.v_dloc) "argument %a is used with %a-bit alignment at:\n%a"
               (Printer.pp_var ~debug:false) x
               PrintCommon.pp_wsize pi_align.ac_strict.get_ws
@@ -366,9 +366,9 @@ let alloc_local_stack size slots atbl =
   (* Sort by alignment, bigger first *)
   let cmp (_,ws1) (_,ws2) =
     match Wsize.wsize_cmp ws1 ws2 with
-    | Lt -> 1
-    | Eq -> 0
-    | Gt -> -1 in
+    | Datatypes.Lt -> 1
+    | Datatypes.Eq -> 0
+    | Datatypes.Gt -> -1 in
   let slots = List.sort cmp slots in
 
   let stk_align =
@@ -397,7 +397,7 @@ let get_returned_params ~funname (alias: Alias.alias) args =
         match fst (List.findi (fun _ slice -> Some c = slice) arg_slices) with
         | exception Not_found ->
            let msg =
-             if List.mem c.in_var args
+             if List.mem c.Alias.in_var args
              then "a strict sub-slice of a parameter"
              else "a region that should not escape the local scope"
            in
@@ -448,17 +448,17 @@ let alloc_stack_fd callstyle pd get_info gtbl fd =
 
   let ra_on_stack =
     match fd.f_cc with
-    | Internal -> assert false
-    | Export ->
-        if fd.f_annot.retaddr_kind = Some OnReg then
+    | FInfo.Internal -> assert false
+    | FInfo.Export ->
+        if fd.f_annot.FInfo.retaddr_kind = Some FInfo.OnReg then
              Utils.warning Always (L.i_loc fd.f_loc [])
               "for function %s, return address by reg not allowed for export function, annotation is ignored"
               fd.f_name.fn_name;
         false (* For export function ra is not counted in the frame *)
-    | Subroutine ->
+    | FInfo.Subroutine ->
       match callstyle with
       | Arch_full.StackDirect ->
-        if fd.f_annot.retaddr_kind = Some OnReg then
+        if fd.f_annot.FInfo.retaddr_kind = Some FInfo.OnReg then
           Utils.warning Always (L.i_loc fd.f_loc [])
             "for function %s, return address by reg not allowed for that architecture, annotation is ignored"
             fd.f_name.fn_name;
@@ -467,13 +467,13 @@ let alloc_stack_fd callstyle pd get_info gtbl fd =
                                     so if the function performs some call r will be overwritten,
                                     so ra need to be saved on stack *)
         let dfl = oreg <> None && has_call_or_syscall fd.f_body in
-        match fd.f_annot.retaddr_kind with
+        match fd.f_annot.FInfo.retaddr_kind with
         | None -> dfl
         | Some k ->
-            if k = OnReg && dfl then
+            if k = FInfo.OnReg && dfl then
               Utils.warning Always (L.i_loc fd.f_loc [])
                 "for function %s, return address by reg not possible, annotation is ignored" fd.f_name.fn_name;
-            dfl || k = OnStack in
+            dfl || k = FInfo.OnStack in
 
   let sao_align, sao_slots, sao_size =
     alloc_local_stack
@@ -520,7 +520,7 @@ let alloc_mem (gtbl: wsize Hv.t) globs =
       for i = 0 to ni - 1 do
         let w =
           match Warray_.WArray.get Utils0.partial n Aligned Warray_.AAdirect U8 gt (Conv.cz_of_int i) with
-          | Ok w -> w
+          | Utils0.Ok w -> w
           | _    -> assert false in
         t.(ofs + i) <- w
       done  in

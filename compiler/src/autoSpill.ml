@@ -31,7 +31,7 @@ let mk_spill o s =
   let xs = Sv.elements s in
   let tys = List.map (fun x -> Conv.cty_of_ty x.v_ty) xs in
   let es = List.map (fun x -> Pvar (gkvar (L.mk_loc L._dummy x))) xs in
-  Copn ([], AT_none, Sopn.Opseudo_op (Ospill (o, tys)), es)
+  Copn ([], E.AT_none, Sopn.Opseudo_op (Ospill (o, tys)), es)
 
 let vars_lv = function
   | Lnone _ | Lvar _ -> Sv.empty
@@ -81,7 +81,7 @@ let rec spill_all_i strategy i =
 and spill_all_c strategy c = List.concat_map (spill_all_i strategy) c
 
 let spill_all_fd strategy fd =
-  if has_nospill fd.f_annot.f_user_annot then fd
+  if has_nospill fd.f_annot.FInfo.f_user_annot then fd
   else
     let wrap i_desc =
       { i_desc; i_loc = L.i_dummy; i_info = fd.f_info; i_annot = [] }

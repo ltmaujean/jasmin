@@ -5,7 +5,7 @@ open Regalloc
 
 let apply_ret_annot tokeep (fi : FInfo.t) : FInfo.t =
   let (loc, annot, cc, ri) = fi in
-  let ri = { ri with ret_annot = Dead_code.keep_only ri.ret_annot tokeep } in
+  let ri = { ri with FInfo.ret_annot = Dead_code.keep_only ri.FInfo.ret_annot tokeep } in
   (loc, annot, cc, ri)
 
 let pp_var = Printer.pp_var ~debug:true
@@ -40,7 +40,7 @@ let pp_ptr_kind_init fmt pki =
   match pki with
   | PIdirect (v, cs, sc) ->
     Format.fprintf fmt "%s %a %a"
-      (if sc = Sglob then "global" else "stack")
+      (if sc = Expr.Sglob then "global" else "stack")
       pp_var (Conv.var_of_cvar v)
       pp_slice cs
   | PIregptr v ->
@@ -67,7 +67,7 @@ let pp_sao fmt sao =
     (* if the function is export, we must take into account the alignment
        of the stack *)
     match sao.sao_return_address with
-    | RAnone -> Z.add max_size (Z.of_int (size_of_ws sao.sao_align - 1))
+    | Expr.RAnone -> Z.add max_size (Z.of_int (size_of_ws sao.sao_align - 1))
     | _ -> max_size
   in
   Format.fprintf fmt "alignment = %s@;size = %a; ioff = %a; extra size = %a@;max size = %a; total size = %a@;max call depth = %a@;params =@;<2 2>@[<v>%a@]@;return = @[<hov>%a@]@;slots =@;<2 2>@[<v>%a@]@;alloc= @;<2 2>@[<v>%a@]@;saved register = @[<hov>%a@]@;saved stack = %a@;return address = %a"
@@ -129,25 +129,25 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
   let crsp = Var0.Var.vname (Conv.cvar_of_var Arch.rsp_var) in
   let do_slots slots = 
     List.map (fun (x,ws,ofs) -> ((Conv.cvar_of_var x, ws), Conv.cz_of_int ofs)) slots in
-  let cglobs = do_slots gao.gao_slots in
+  let cglobs = do_slots gao.Varalloc.gao_slots in
   
   let mk_csao fn = 
     let sao = Hf.find sao fn in
-    let align = sao.sao_align in
-    let size = sao.sao_size in
+    let align = sao.Varalloc.sao_align in
+    let size = sao.Varalloc.sao_size in
     let conv_pi (pi:Varalloc.param_info) = 
       Stack_alloc.({
-        pp_ptr = Conv.cvar_of_var pi.pi_ptr;
-        pp_writable = pi.pi_writable;
-        pp_align    = pi.pi_align.ac_strict.get_ws;
+        pp_ptr = Conv.cvar_of_var pi.Varalloc.pi_ptr;
+        pp_writable = pi.Varalloc.pi_writable;
+        pp_align    = Varalloc.(pi.pi_align.ac_strict.get_ws);
       }) in
     let conv_sub (i:Interval.t) = 
-      Stack_alloc.{ cs_ofs = Conv.cz_of_int i.min;
+      Stack_alloc.{ cs_ofs = Conv.cz_of_int i.Interval.min;
                     cs_len = Conv.cz_of_int (Interval.size i) } in
     let conv_ptr_kind x = function
       | Varalloc.Direct (s, i, sc) -> Stack_alloc.PIdirect (Conv.cvar_of_var s, conv_sub i, sc)
-      | RegPtr s                   -> Stack_alloc.PIregptr(Conv.cvar_of_var s)
-      | StackPtr s                 ->
+      | Varalloc.RegPtr s                   -> Stack_alloc.PIregptr(Conv.cvar_of_var s)
+      | Varalloc.StackPtr s                 ->
         let xp = V.clone x in
         Stack_alloc.PIstkptr(Conv.cvar_of_var s,
                              conv_sub Interval.{min = 0; max = size_of_ws Arch.reg_size}, Conv.cvar_of_var xp) in
@@ -157,17 +157,17 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
     let sao = Stack_alloc.{
         sao_align  = align;
         sao_size   = Conv.cz_of_int size;
-        sao_ioff   = Z0;
-        sao_extra_size = Z0;
-        sao_max_size = Z0;
-        sao_max_call_depth = Z0;
-        sao_params = List.map (Option.map conv_pi) sao.sao_params;
-        sao_return = List.map (Option.map Conv.nat_of_int) sao.sao_return;
-        sao_slots  = do_slots sao.sao_slots;
-        sao_alloc  = List.map conv_alloc (Hv.to_list sao.sao_alloc); 
+        sao_ioff   = BinNums.Z0;
+        sao_extra_size = BinNums.Z0;
+        sao_max_size = BinNums.Z0;
+        sao_max_call_depth = BinNums.Z0;
+        sao_params = List.map (Option.map conv_pi) sao.Varalloc.sao_params;
+        sao_return = List.map (Option.map Conv.nat_of_int) sao.Varalloc.sao_return;
+        sao_slots  = do_slots sao.Varalloc.sao_slots;
+        sao_alloc  = List.map conv_alloc (Hv.to_list sao.Varalloc.sao_alloc); 
         sao_to_save = [];
-        sao_rsp     = SavedStackNone; 
-        sao_return_address = RAnone;
+        sao_rsp     = Expr.SavedStackNone; 
+        sao_return_address = Expr.RAnone;
         } in 
     sao in
   
@@ -182,7 +182,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
   if debug && !Glob_options.print_stack_alloc then begin
     let saos =
       Compiler.({
-        ao_globals      = gao.gao_data;
+        ao_globals      = gao.Varalloc.gao_data;
         ao_global_alloc = cglobs;
         ao_stack_alloc  = get_sao
       })
@@ -201,14 +201,14 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
         Arch.msf_size
         Arch.asmOp
         Compiler.default_LoopCounter
-        Arch.aparams.ap_shp
-        Arch.aparams.ap_sap
-        Arch.aparams.ap_is_move_op
+        Arch.aparams.Arch_params.ap_shp
+        Arch.aparams.Arch_params.ap_sap
+        Arch.aparams.Arch_params.ap_is_move_op
         (fun vk -> Conv.fresh_var_ident vk IInfo.dummy)
         pp_sr
         crip
         crsp
-        gao.gao_data
+        gao.Varalloc.gao_data
         cglobs
         get_sao
         up
@@ -220,7 +220,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
   in
 
   let sp' =
-    match Arch.aparams.ap_lap (Conv.fresh_var_ident (Reg (Normal, Direct)) IInfo.dummy (Uint63.of_int 0)) sp with
+    match Arch.aparams.Arch_params.ap_lap (Conv.fresh_var_ident (Reg (Normal, Direct)) IInfo.dummy (Uint63.of_int 0)) sp with
     | Utils0.Ok sp -> sp
     | Utils0.Error e ->
       let e = Conv.error_of_cerror pp_err e in
@@ -240,15 +240,15 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
   let tokeep fn =
     let fd = List.find (fun fd -> fd.f_name = fn) fds_noextra in
     match fd.f_cc with
-    | Export ->
-       let l = List.map ((=) None) (get_sao fn).sao_return in
+    | FInfo.Export ->
+       let l = List.map ((=) None) (get_sao fn).Stack_alloc.sao_return in
        if List.fold_left ( && ) true l then None else Some l
-    | Subroutine | Internal -> tokeep fn
+    | FInfo.Subroutine | FInfo.Internal -> tokeep fn
   in
   let deadcode (extra, fd) =
     let (fn, cfd) = Conv.cufdef_of_fdef fd in
     let fd = 
-      match Dead_code.dead_code_fd Arch.asmOp Compiler.default_LoopCounter Arch.aparams.ap_is_move_op apply_ret_annot false tokeep fn cfd with
+      match Dead_code.dead_code_fd Arch.asmOp Compiler.default_LoopCounter Arch.aparams.Arch_params.ap_is_move_op apply_ret_annot false tokeep fn cfd with
       | Utils0.Ok cfd -> Conv.fdef_of_cufdef (fn, cfd)
       | Utils0.Error _ -> assert false in 
     (extra,fd) in
@@ -258,7 +258,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
       (Printer.pp_prog ~debug:true Arch.pointer_data Arch.msf_size Arch.asmOp) ([], (List.map snd fds));
   
   (* register allocation *)
-  let has_stack f = FInfo.is_export f.f_cc && (Hf.find sao f.f_name).sao_modify_rsp in
+  let has_stack f = FInfo.is_export f.f_cc && (Hf.find sao f.f_name).Varalloc.sao_modify_rsp in
 
   let internal_size_tbl = Hf.create 117 in
   let add_internal_size fd sz = Hf.add internal_size_tbl fd sz in
@@ -266,9 +266,9 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
 
   let fix_subroutine_csao (_, fd) =
     match fd.f_cc with
-    | Export -> ()
-    | Internal -> assert false
-    | Subroutine ->
+    | FInfo.Export -> ()
+    | FInfo.Internal -> assert false
+    | FInfo.Subroutine ->
 
     let fn = fd.f_name in
     let sao = Hf.find sao fn in
@@ -292,7 +292,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
           let fn_max_call_depth = Conv.z_of_cz (sao.Stack_alloc.sao_max_call_depth) in
           let max_call_depth = Z.max max_call_depth fn_max_call_depth in
           align, max_stk, max_call_depth
-        ) sao.sao_calls (align, Z.zero, Z.zero) in
+        ) sao.Varalloc.sao_calls (align, Z.zero, Z.zero) in
 
     let align =
       enforce_sp_min_align
@@ -340,7 +340,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
   let fix_csao (_, fd) =
     let fn = fd.f_name in
     match fd.f_cc with
-    | Subroutine ->
+    | FInfo.Subroutine ->
       (* It as been already fixed by the previous pass fix_subroutine_csao,
          we just need to fix the return address *)
       let csao = get_sao fn in
@@ -348,14 +348,14 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
       Stack_alloc.{ csao with
         sao_return_address =
           match Hf.find return_addresses fd.f_name with
-          | StackDirect  -> RAstack (None, None, Conv.cz_of_int 0, None) (* FIXME stackDirect should provide a tmp register *)
+          | StackDirect  -> Expr.RAstack (None, None, Conv.cz_of_int 0, None) (* FIXME stackDirect should provide a tmp register *)
           | StackByReg (ra_call, ra_return, tmp) ->
-            RAstack (Some (Conv.cvar_of_var ra_call), Option.map Conv.cvar_of_var ra_return, Conv.cz_of_int 0, Option.map Conv.cvar_of_var tmp)
-          | ByReg (r, tmp)      -> RAreg (Conv.cvar_of_var r, Option.map Conv.cvar_of_var tmp)
+            Expr.RAstack (Some (Conv.cvar_of_var ra_call), Option.map Conv.cvar_of_var ra_return, Conv.cz_of_int 0, Option.map Conv.cvar_of_var tmp)
+          | ByReg (r, tmp)      -> Expr.RAreg (Conv.cvar_of_var r, Option.map Conv.cvar_of_var tmp)
       } in
       Hf.replace atbl fn csao
-    | Internal -> assert false
-    | Export ->
+    | FInfo.Internal -> assert false
+    | FInfo.Export ->
 
     (* The callee-saved registers that get a slot, each of the size of its
        register (callee-saved registers may have different sizes, e.g.
@@ -365,8 +365,8 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
     let to_save, no_room_for_rsp =
       let callee_saved = List.remove Arch.callee_save_vars Arch.rsp_var in
       let key = "callee_saved" in
-      match Annotations.get key fd.f_annot.f_user_annot with
-      | Some (Some { pl_desc = Aint n }) ->
+      match Annotations.get key fd.f_annot.FInfo.f_user_annot with
+      | Some (Some { L.pl_desc = Annotations.Aint n }) ->
          List.take (max 0 (Z.to_int n - 1)) callee_saved, not (Z.equal Z.zero n)
       | a ->
       if Option.is_some a then
@@ -404,7 +404,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
           let fn_max_call_depth = Conv.z_of_cz (sao.Stack_alloc.sao_max_call_depth) in
           let max_call_depth = Z.max max_call_depth fn_max_call_depth in
           align, max_stk, max_call_depth
-        ) sao.sao_calls (align, Z.zero, Z.zero) in
+        ) sao.Varalloc.sao_calls (align, Z.zero, Z.zero) in
 
     let align =
       enforce_sp_min_align
@@ -413,8 +413,8 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
     in
     (* if we zeroize the stack, we may have to increase the alignment *)
     let align =
-      match fd.f_cc, fd.f_annot.stack_zero_strategy with
-      | Export, Some (_, Some ws) ->
+      match fd.f_cc, fd.f_annot.FInfo.stack_zero_strategy with
+      | FInfo.Export, Some (_, Some ws) ->
           if Z.equal max_stk Z.zero
             && Z.equal (Conv.z_of_cz csao.Stack_alloc.sao_size) Z.zero
             && extra_size = 0
@@ -433,7 +433,7 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
       let stk_size = 
         Z.add (Conv.z_of_cz csao.Stack_alloc.sao_size)
                    (Z.of_int extra_size) in
-      match fd.f_annot.stack_zero_strategy with
+      match fd.f_annot.FInfo.stack_zero_strategy with
       | Some _ ->
           let round =
               Conv.z_of_cz (Memory_model.round_ws align (Conv.cz_of_z stk_size))
@@ -451,13 +451,13 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
                    (Z.of_int extra_size) in
       let stk_size = 
         match fd.f_cc with
-        | Export -> stk_size
-        | Subroutine ->
+        | FInfo.Export -> stk_size
+        | FInfo.Subroutine ->
           Conv.z_of_cz (Memory_model.round_ws align (Conv.cz_of_z stk_size))
-        | Internal -> assert false in
+        | FInfo.Internal -> assert false in
       let max_size = Z.add max_stk stk_size in
-      match fd.f_cc, fd.f_annot.stack_zero_strategy with
-      | Export, Some (_, ows) ->
+      match fd.f_cc, fd.f_annot.FInfo.stack_zero_strategy with
+      | FInfo.Export, Some (_, ows) ->
           let ws =
             match ows with
             | Some ws -> ws
@@ -494,14 +494,14 @@ let memory_analysis pp_sr pp_err ~debug callee_saved_strategy up =
         sao_max_call_depth = Conv.cz_of_z max_call_depth;
         sao_to_save = convert_to_save to_save; 
         sao_rsp  = saved_stack;
-        sao_return_address = RAnone
+        sao_return_address = Expr.RAnone
       } in
     Hf.replace atbl fn csao in
   List.iter fix_csao (List.rev fds);
   
   let saos =
     Compiler.({
-      ao_globals      = gao.gao_data;
+      ao_globals      = gao.Varalloc.gao_data;
       ao_global_alloc = cglobs;
       ao_stack_alloc  =
         fun fn ->

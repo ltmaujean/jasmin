@@ -236,16 +236,16 @@ and instr_r_of_cinstr_r = function
     let c2 = stmt_of_cstmt c2 in
     Cif(expr_of_cexpr e, c1, c2)
 
-  | Cfor(x, ((d,e1),e2), c) ->
+  | C.Cfor(x, ((d,e1),e2), c) ->
     let d = (d, expr_of_cexpr e1, expr_of_cexpr e2) in
     let x = vari_of_cvari x in
     let c = stmt_of_cstmt c in
     Cfor(x,d,c)
 
-  | Cwhile(a, c, e, info, c') ->
+  | C.Cwhile(a, c, e, info, c') ->
     Cwhile(a, stmt_of_cstmt c, expr_of_cexpr e, (info, ()), stmt_of_cstmt c')
 
-  | Ccall(x, f, e) ->
+  | C.Ccall(x, f, e) ->
     Ccall(lval_of_clvals x, f, expr_of_cexprs e)
 
 and stmt_of_cstmt c =
@@ -290,7 +290,7 @@ let fdef_of_cufdef (fn, fd) =
   let f_loc, f_annot, f_cc, f_ret_info = fd.C.f_info in
   { f_loc;
     f_annot;
-    f_contract = Option.map contract_of_ccontract fd.f_contract;
+    f_contract = Option.map contract_of_ccontract fd.C.f_contract;
     f_cc;
     f_info = ();
     f_name = fn;
@@ -336,7 +336,7 @@ let to_array ?(signed = true) ty len t =
   let ws, n = array_kind ty in
   let of_word = if signed then z_of_word else z_unsigned_of_word in
   let get i =
-    match Warray_.WArray.get Utils0.partial len Aligned Warray_.AAscale ws t (cz_of_int i) with
+    match Warray_.WArray.get Utils0.partial len Memory_model.Aligned Warray_.AAscale ws t (cz_of_int i) with
     | Utils0.Ok w -> of_word ws w
     | _    -> assert false in
   ws, Array.init n get
@@ -358,21 +358,21 @@ let patch_vi_loc (e : Compiler_util.pp_error_loc) =
 let iloc_of_loc e =
   let open Utils in
   let e = patch_vi_loc e in
-  match e.pel_vi with
+  match e.Compiler_util.pel_vi with
   | Some loc ->
-    begin match e.pel_ii with
+    begin match e.Compiler_util.pel_ii with
     | None -> Lone loc
     | Some ({ L.stack_loc = locs; _ }, _) ->
       (* if there are some locations coming from inlining, we print them *)
       Lmore (L.i_loc loc locs)
     end
   | None ->
-    match e.pel_ii with
+    match e.Compiler_util.pel_ii with
     | Some ii ->
       let i_loc, _ = ii in
       Lmore i_loc
     | None ->
-      match e.pel_fi with
+      match e.Compiler_util.pel_fi with
       | Some fi ->
         let (f_loc, _, _, _) = fi in
         Lone f_loc
@@ -385,14 +385,14 @@ let error_of_cerror pp_err e =
   let open Utils in
   let msg = Format.dprintf "%a" pp_err e.Compiler_util.pel_msg in
   let iloc = iloc_of_loc e in
-  let funname = Option.map (fun fn -> fn.fn_name) e.pel_fn in
-  let pass = e.pel_pass in
+  let funname = Option.map (fun fn -> fn.fn_name) e.Compiler_util.pel_fn in
+  let pass = e.Compiler_util.pel_pass in
   { err_msg = msg;
     err_loc = iloc;
     err_funname = funname;
     err_kind = "compilation error";
     err_sub_kind = pass;
-    err_internal = e.pel_internal;
+    err_internal = e.Compiler_util.pel_internal;
   }
 
 (* -------------------------------------------------------------------------- *)
@@ -408,7 +408,7 @@ let fresh_var_ident =
           (* When generating an mmx variable, we add the #[mmx] annotation
              for the sake of clarity when printing programs *)
           match r with
-          | Wsize.Reg (Extra, _) -> [(L.mk_loc L._dummy "mmx", None)]
+          | Wsize.Reg (W.Extra, _) -> [(L.mk_loc L._dummy "mmx", None)]
           | _ -> []
         in
         let x = V.mk n r ty i_loc.L.base_loc v_annot in

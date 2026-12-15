@@ -46,7 +46,7 @@ let collect_export_info_fn (fn_prog, fn_asm) =
     name = fn_prog.f_name;
     args = collect_export_info_args fn_prog fn_asm;
     rets = collect_export_info_rets fn_prog;
-    annotations = fn_prog.f_annot.f_user_annot;
+    annotations = fn_prog.f_annot.FInfo.f_user_annot;
   }
 
 let collect_export_info env prog asm_prog =
@@ -94,10 +94,10 @@ let escape_string_json s =
 *)
 let rec pp_simple_attribute_json fmt = function
   | Annotations.Aint z -> Z.pp_print fmt z
-  | Aid s -> F.fprintf fmt "%s" s
-  | Astring s -> F.fprintf fmt "\"%s\"" (escape_string_json s)
-  | Aws ws -> F.fprintf fmt "%s" (string_of_ws ws)
-  | Astruct a -> F.fprintf fmt "%a" pp_annotations_json a
+  | Annotations.Aid s -> F.fprintf fmt "%s" s
+  | Annotations.Astring s -> F.fprintf fmt "\"%s\"" (escape_string_json s)
+  | Annotations.Aws ws -> F.fprintf fmt "%s" (string_of_ws ws)
+  | Annotations.Astruct a -> F.fprintf fmt "%a" pp_annotations_json a
 
 and pp_attribute_json fmt = function
   | None -> ()

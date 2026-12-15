@@ -116,10 +116,10 @@ let pp_xmm_register ~(reg_pre:string) (ws: wsize) (r: xmm_register) : string =
 (* -------------------------------------------------------------------- *)
 let pp_scale (scale : Datatypes.nat) =
   match scale with
-  | O -> "1"
-  | S O -> "2"
-  | S (S O) -> "4"
-  | S (S (S O)) -> "8"
+  | Datatypes.O -> "1"
+  | Datatypes.S Datatypes.O -> "2"
+  | Datatypes.S (Datatypes.S Datatypes.O) -> "4"
+  | Datatypes.S (Datatypes.S (Datatypes.S Datatypes.O)) -> "8"
   | _ -> assert false
 
 (* -------------------------------------------------------------------- *)
@@ -224,7 +224,7 @@ module ATTSyntax : X86AsmSyntax = struct
       match off, scal with
       | None, _ ->
           Format.asprintf "%s(%s)" disp base
-      | Some off, O ->
+      | Some off, Datatypes.O ->
           Format.asprintf "%s(%s,%s)" disp base off
       | Some off, _ ->
           Format.asprintf "%s(%s,%s,%s)" disp base off (pp_scale scal)
@@ -275,7 +275,7 @@ module IntelSyntax : X86AsmSyntax = struct
       let off  = Option.map (pp_register ~reg_pre `U64) off in
       let off =
         match off with
-        | Some so when scal <> O -> Some (Format.asprintf "%s * %s" so (pp_scale scal))
+        | Some so when scal <> Datatypes.O -> Some (Format.asprintf "%s * %s" so (pp_scale scal))
         | _ -> off in
       String.concat " + " (List.pmap (fun x -> x) [base; off; disp])
 

@@ -10,7 +10,7 @@ let check_stack_size fds =
         hierror ~loc:(Lone f_loc) ~funname:f_name.fn_name
           ~kind:"compilation error" ~sub_kind:"stack allocation" fmt
       in
-      (match f_annot.stack_size with
+      (match f_annot.FInfo.stack_size with
       | None -> ()
       | Some expected ->
           let actual = Conv.z_of_cz sf_stk_sz in
@@ -21,7 +21,7 @@ let check_stack_size fds =
           else
             hierror "the stack has size %a (expected: %a)" Z.pp_print actual
               Z.pp_print expected);
-      (match f_annot.stack_allocation_size with
+      (match f_annot.FInfo.stack_allocation_size with
       | None -> ()
       | Some expected ->
           let actual =
@@ -36,7 +36,7 @@ let check_stack_size fds =
           else
             hierror "the stack has size %a (expected: %a)" Z.pp_print actual
               Z.pp_print expected);
-      (match f_annot.stack_align with
+      (match f_annot.FInfo.stack_align with
       | None -> ()
       | Some expected ->
           let actual = sf_align in
@@ -47,7 +47,7 @@ let check_stack_size fds =
           else
             hierror "the stack has alignment %s (expected: %s)"
               (string_of_ws actual) (string_of_ws expected));
-      match f_annot.max_call_depth with
+      match f_annot.FInfo.max_call_depth with
       | None -> ()
       | Some expected ->
           let actual = Conv.z_of_cz sf_max_call_depth in

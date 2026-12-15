@@ -14,16 +14,16 @@ and pattri_to_attribute (pattri: Syntax.pattribute) : Annotations.attribute =
 
 and pattri_to_simple_attribute (pattri: Syntax.psimple_attribute) : Annotations.simple_attribute =
   match pattri with
-  | PAstring s -> Astring s
-  | PAws ws -> Aws ws
-  | PAstruct s -> Astruct (pannot_to_annotations s)
-  | PAexpr e ->
+  | Syntax.PAstring s -> Annotations.Astring s
+  | Syntax.PAws ws -> Annotations.Aws ws
+  | Syntax.PAstruct s -> Annotations.Astruct (pannot_to_annotations s)
+  | Syntax.PAexpr e ->
       match L.unloc e with
-      | PEVar id -> Aid (L.unloc id)
-      | PEInt ir -> Aint (Syntax.parse_int ir)
-      | PEOp1 (`Neg None, {L.pl_desc = PEInt ir}) -> Aint (Z.neg (Syntax.parse_int ir))
-      | PEstring s -> Astring s
-      | _ -> Astring (Format.asprintf "%a" Syntax.SPrinter.pp_expr e)
+      | Syntax.PEVar id -> Annotations.Aid (L.unloc id)
+      | Syntax.PEInt ir -> Annotations.Aint (Syntax.parse_int ir)
+      | Syntax.PEOp1 (`Neg None, {L.pl_desc = Syntax.PEInt ir}) -> Annotations.Aint (Z.neg (Syntax.parse_int ir))
+      | Syntax.PEstring s -> Annotations.Astring s
+      | _ -> Annotations.Astring (Format.asprintf "%a" Syntax.SPrinter.pp_expr e)
 
 (* -------------------------------------------------------------------- *)
 let process_f_annot loc funname f_cc annot =
@@ -98,9 +98,9 @@ let get_required_alignment fd =
       Ss.fold (fun a -> Ms.add a Wsize.U8) args Ms.empty
     else Ms.empty
   in
-  match Annotations.get key fd.f_annot.f_user_annot with
+  match Annotations.get key fd.f_annot.FInfo.f_user_annot with
   | None | Some None -> default
-  | Some (Some { L.pl_desc = Astruct ra }) ->
+  | Some (Some { L.pl_desc = Annotations.Astruct ra }) ->
       List.fold_left
         (fun m (x, k) ->
           let iloc = L.i_loc0 (L.loc x) in

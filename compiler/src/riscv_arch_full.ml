@@ -32,7 +32,7 @@ module Riscv_core = struct
      architectures. *)
   let is_ct_asm_op (o : asm_op) =
     match o with
-    | Riscv_instr_decl.DIV | DIVU | REM | REMU -> false
+    | Riscv_instr_decl.DIV | Riscv_instr_decl.DIVU | Riscv_instr_decl.REM | Riscv_instr_decl.REMU -> false
     | _ -> true
 
   (* All of the extra ops compile into CT instructions (no DIV/REM):
@@ -52,7 +52,7 @@ module Riscv (Lowering_params : Riscv_input) : Arch_full.Core_arch
   include Riscv_core
   include Lowering_params
 
-  let not_saved_stack = (Riscv_params.riscv_liparams atoI).lip_not_saved_stack
+  let not_saved_stack = (Riscv_params.riscv_liparams atoI).Linearization.lip_not_saved_stack
 
   let pp_asm = Pp_riscv.print_prog
 

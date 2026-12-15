@@ -12,7 +12,7 @@ let core_arch_arm (c : Arm_mcore.t) :
         and type asm_op = Arm_instr_decl.arm_op
         and type extra_op = Arm_extra.arm_extra_op) =
   (module Arm_arch_full.Arm (struct
-    let core = c.core
+    let core = c.Arm_mcore.core
     let call_conv = Arm_decl.arm_linux_call_conv
   end))
 

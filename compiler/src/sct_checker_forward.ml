@@ -50,8 +50,8 @@ let is_special o =
   match o with
   | Sopn.Opseudo_op (Pseudo_operator.Ospill _) -> assert false
   | Sopn.Opseudo_op _ -> Other
-  | Oasm _ -> Other
-  | Oslh o ->
+  | Sopn.Oasm _ -> Other
+  | Sopn.Oslh o ->
     match o with
     | SLHinit   -> Init_msf
     | SLHupdate -> Update_msf
@@ -300,8 +300,8 @@ let rec infer_msf_i ~withcheck fenv (tbl:(L.i_loc, Sv.t) Hashtbl.t) i ms =
          to be able to use the checker after inlining. *)
       let gets_removed =
         match tag with
-        | AT_none | AT_keep -> false
-        | AT_rename | AT_inline | AT_phinode -> true
+        | E.AT_none | E.AT_keep -> false
+        | E.AT_rename | E.AT_inline | E.AT_phinode -> true
       in
       begin match reg_expr_opt ~direct:true e with
       | Some x' when gets_removed ->
@@ -924,7 +924,7 @@ let declassify env = function
 
 let declassify_expr ~loc env ((msf, venv) as msf_e) =
   function
-  | Pvar { gs = Slocal ; gv } ->
+  | Pvar { gs = E.Slocal ; gv } ->
      msf, Env.set_ty env venv gv (declassify env (Env.get_i venv gv))
   | _ ->
      warning SCTchecker loc "ignored #declassify: only local variables are supported";
@@ -971,7 +971,7 @@ and ty_instr_r is_ct_asm fenv env ((msf,venv) as msf_e :msf_e) i =
     let ety = ty_expr env venv loc e in
     ty_lval env msf_e x ety
 
-  | Copn (_, _, Sopn.Opseudo_op (Odeclassify _), [ e ]) ->
+  | Copn (_, _, Sopn.Opseudo_op (Pseudo_operator.Odeclassify _), [ e ]) ->
      declassify_expr ~loc:i.i_loc env msf_e e
 
   | Copn(xs, _, o, es) ->
@@ -1025,7 +1025,7 @@ and ty_instr_r is_ct_asm fenv env ((msf,venv) as msf_e :msf_e) i =
         msf, msf
       else begin
           ensure_public env venv loc e;
-          MSF.enter_if msf e, MSF.enter_if msf (Papp1(Onot, e))
+          MSF.enter_if msf e, MSF.enter_if msf (Papp1(Operators.Onot, e))
         end
     in
     let msf1, venv1 = ty_cmd is_ct_asm fenv env (msf1, venv) c1 in
@@ -1075,7 +1075,7 @@ and ty_instr_r is_ct_asm fenv env ((msf,venv) as msf_e :msf_e) i =
     let (msf', venv') = ty_cmd is_ct_asm fenv env (MSF.enter_if msf2 e, Env.venv_forget live_at_c2 venv2) c2 in
     let _ = MSF.end_loop loc msf1 msf' in
     Env.ensure_le loc venv' venv1; (* venv' <= venv1 *)
-    MSF.enter_if msf2 (Papp1(Onot, e)), venv2
+    MSF.enter_if msf2 (Papp1(Operators.Onot, e)), venv2
 
   | Ccall (xs, f, es) ->
     let fty = FEnv.get_fty fenv f in
@@ -1208,7 +1208,7 @@ let parse_user_constraints (a:annotations) : (string * string) list =
      (List.map snd (A.process_annot [sconstraints, A.on_attribute ~on_string error] a))
 
 let init_constraint fenv f =
-  let sig_annot = SecurityAnnotations.SCT.get_signature f.f_annot.f_user_annot in
+  let sig_annot = SecurityAnnotations.SCT.get_signature f.f_annot.FInfo.f_user_annot in
   let env = Env.init () in
   let venv = Env.empty env in
   let tbl = Hashtbl.create 97 in
@@ -1247,8 +1247,8 @@ let init_constraint fenv f =
   let to_vty =
     function
     | SecurityAnnotations.SCT.Msf -> Direct (to_lvl Msf)
-    | Direct n -> Direct (lvl_of_sa_level n)
-    | Indirect { ptr; value } -> Indirect (lvl_of_sa_level ptr, lvl_of_sa_level value)
+    | SecurityAnnotations.SCT.Direct n -> Direct (lvl_of_sa_level n)
+    | SecurityAnnotations.SCT.Indirect { ptr; value } -> Indirect (lvl_of_sa_level ptr, lvl_of_sa_level value)
   in
 
   let error_msf loc =
@@ -1310,7 +1310,7 @@ let init_constraint fenv f =
     mk_vty ~is_local:false loc ~msf:(not export) x ls an in
 
   (* process function outputs *)
-  let tyout = List.map2i process_return f.f_ret f.f_ret_info.ret_annot in
+  let tyout = List.map2i process_return f.f_ret f.f_ret_info.FInfo.ret_annot in
 
   (* infer msf_oracle info *)
   let msfs =
@@ -1377,7 +1377,7 @@ let init_constraint fenv f =
     with Lvl.Unsat _unsat ->
       error ~loc:f.f_loc
         "cannot add constraint %s <= %s, it is inconsistent" s1 s2 in
-  List.iter do_constraint (parse_user_constraints f.f_annot.f_user_annot);
+  List.iter do_constraint (parse_user_constraints f.f_annot.FInfo.f_user_annot);
 
   (* init type for local *)
   let do_local x venv =
@@ -1391,7 +1391,7 @@ let init_constraint fenv f =
   let umodmsf =
     Annot.ensure_uniq
        ["modmsf", (fun a -> Annot.none a; true);
-        "nomodmsf", (fun a -> Annot.none a; false)] f.f_annot.f_user_annot in
+        "nomodmsf", (fun a -> Annot.none a; false)] f.f_annot.FInfo.f_user_annot in
   begin match umodmsf with
   | None -> ()
   | Some annot ->
@@ -1502,7 +1502,7 @@ let compile_infer_msf (prog:('info, 'asm) prog) =
   let constraints = C.init() in
 
   let infer_fun f =
-    let sig_annot = SecurityAnnotations.SCT.get_signature f.f_annot.f_user_annot in
+    let sig_annot = SecurityAnnotations.SCT.get_signature f.f_annot.FInfo.f_user_annot in
 
     let process_return i annot =
       let ls = parse_var_annot ~msf:true annot in
@@ -1511,7 +1511,7 @@ let compile_infer_msf (prog:('info, 'asm) prog) =
     in
 
     (* process function outputs *)
-    let tyout = List.mapi process_return f.f_ret_info.ret_annot in
+    let tyout = List.mapi process_return f.f_ret_info.FInfo.ret_annot in
 
     (* infer the set of input variables that need to be msf *)
     let msfin =
@@ -1540,7 +1540,7 @@ let compile_infer_msf (prog:('info, 'asm) prog) =
 
   let do_t = function
      | IsNormal _ -> Slh_lowering.Slh_None
-     | IsMsf      -> Slh_msf
+     | IsMsf      -> Slh_lowering.Slh_msf
   in
 
   let do_f _fn fty =

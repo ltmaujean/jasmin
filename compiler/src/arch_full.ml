@@ -132,26 +132,26 @@ module Arch_from_Core_arch (A : Core_arch) :
 
   let atoI = A.asm_e._atoI
   (* not sure it is the best place to define [rip], but we need to know [reg_size] *)
-  let rip = V.mk "RIP" (Reg (Normal, Direct)) (tu reg_size) L._dummy []
+  let rip = V.mk "RIP" (Wsize.Reg (Wsize.Normal, Wsize.Direct)) (tu reg_size) L._dummy []
 
   let asmOp = Arch_extra.asm_opI A.asm_e
   let asmOp_sopn = Sopn.asmOp_sopn pointer_data msf_size asmOp
 
   let var_of_reg (r:reg) : var = atoI.toI_r.to_ident r
 
-  let reg_vars : var list = List.map var_of_reg arch_decl.toS_r._finC.cenum
+  let reg_vars : var list = List.map var_of_reg arch_decl.toS_r._finC.Utils0.cenum
 
   let var_of_regx (r:regx) : var = atoI.toI_rx.to_ident r
 
-  let regx_vars : var list = List.map var_of_regx arch_decl.toS_rx._finC.cenum
+  let regx_vars : var list = List.map var_of_regx arch_decl.toS_rx._finC.Utils0.cenum
 
   let var_of_xreg (r:xreg) : var = atoI.toI_x.to_ident r
 
-  let xreg_vars : var list = List.map var_of_xreg arch_decl.toS_x._finC.cenum
+  let xreg_vars : var list = List.map var_of_xreg arch_decl.toS_x._finC.Utils0.cenum
 
   let var_of_flag (f:rflag) : var = atoI.toI_f.to_ident f
 
-  let flag_vars : var list = List.map var_of_flag  arch_decl.toS_f._finC.cenum
+  let flag_vars : var list = List.map var_of_flag  arch_decl.toS_f._finC.Utils0.cenum
 
   let callee_save = call_conv.callee_saved
 
@@ -238,7 +238,7 @@ module Arch_from_Core_arch (A : Core_arch) :
     match op with
     | Arch_extra.BaseOp(None, op') ->
         let o = Arch_extra.BaseOp(Some ws, op') in
-        if (asmOp.asm_op_instr o).i_valid then Some o
+        if (asmOp.Sopn.asm_op_instr o).Sopn.i_valid then Some o
         else None
     | _ -> None
 

@@ -74,7 +74,7 @@ let format_glob_data globs names =
   let add_label x s = ([], Label x :: close s) in
   let finish s = s |> close |> List.rev in
   List.fold_lefti (fun s i b ->
-      let b = Z.format "%3i" (Conv.z_unsigned_of_word U8 b) in
+      let b = Z.format "%3i" (Conv.z_unsigned_of_word Wsize.U8 b) in
       match List.find (fun (_, p) -> Z.equal (Z.of_int i) p) names with
       | exception Not_found -> s |> push b
       | x, _ -> s |> add_label (string_of_glob occurrences x) |> push b

@@ -25,7 +25,7 @@ let warn_duplicate_label warn =
 
 let check_labels_fun (f: ('len,'info,'asm) gfunc) ((errors, label_map): (((duplicate_label_warn list) * function_label Ms.t ))) : (duplicate_label_warn list) * function_label Ms.t = 
   let fn_label = PrintCommon.escape f.f_name.fn_name in
-  if f.f_cc != Internal then 
+  if f.f_cc != FInfo.Internal then 
     match Ms.find_opt fn_label label_map with
     | None -> errors, Ms.add fn_label {loc=f.f_loc;fname=f.f_name.fn_name} label_map
     | Some (label) -> 

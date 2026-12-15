@@ -26,7 +26,7 @@ let tt_prim err ps s sa =
     if sa == None
     then
       match pr set_flags is_conditional with
-      | Ok op -> op
-      | Error msg -> raise (err (String.concat "" [ " ("; msg; ")" ]))
+      | Utils0.Ok op -> op
+      | Utils0.Error msg -> raise (err (String.concat "" [ " ("; msg; ")" ]))
     else raise (err "")
   | _ -> raise (err "")

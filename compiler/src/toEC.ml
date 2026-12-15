@@ -2010,8 +2010,8 @@ struct
           (ec_leak_call_acc env f)
       | Csyscall (lvs, o, es) ->
           let s = Syscall.syscall_sig_u o in
-          let otys = List.map Conv.ty_of_cty s.scs_tout in
-          let itys =  List.map Conv.ty_of_cty s.scs_tin in
+          let otys = List.map Conv.ty_of_cty s.Syscall.scs_tout in
+          let itys =  List.map Conv.ty_of_cty s.Syscall.scs_tin in
           let args = List.map (toec_cast env) (List.combine itys es) in
           let dests, _ = ec_dests env lvs otys otys in
           (ec_leaks_es env es) @
@@ -2218,7 +2218,7 @@ let leaking_funcs funcs =
   let rec leaks_c s c = List.exists (leaks_i s) c
   and leaks_i s i =
     match i.i_desc with
-    | Copn (_, _, Sopn.Opseudo_op (Pseudo_operator.Odeclassify _ | Odeclassify_mem _), _) -> true
+    | Copn (_, _, Sopn.Opseudo_op (Pseudo_operator.Odeclassify _ | Pseudo_operator.Odeclassify_mem _), _) -> true
     | Cassgn _ | Copn _ | Csyscall _ | Cassert _ -> false
     | Cif (_, c1, c2) | Cwhile (_, c1, _, _, c2) -> leaks_c s c1 || leaks_c s c2
     | Cfor (_, _, c) -> leaks_c s c

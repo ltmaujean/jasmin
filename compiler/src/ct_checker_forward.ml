@@ -322,9 +322,9 @@ let is_ct_opN (_ : opN) = true
 
 let is_ct_sopn is_ct_asm (o : 'a Sopn.sopn) =
   match o with
-  | Opseudo_op _ -> true
-  | Oslh _ -> true
-  | Oasm asm -> is_ct_asm asm
+  | Sopn.Opseudo_op _ -> true
+  | Sopn.Oslh _ -> true
+  | Sopn.Oasm asm -> is_ct_asm asm
 
 (* -----------------------------------------------------------*)
 (* [ty_expr ~public env e] return [env', lvl] such that [env' |- e : lvl]
@@ -394,8 +394,8 @@ let ty_lvals1 ~loc env xs lvl =
 let lvl_of_level =
   function
   | SecurityAnnotations.Public -> Public
-  | Secret -> Secret
-  | Named n -> Lvl.poly1 (Vl.mk_poly n)
+  | SecurityAnnotations.Secret -> Secret
+  | SecurityAnnotations.Named n -> Lvl.poly1 (Vl.mk_poly n)
 
 let lvl_of_typ ty = Lvl.maxs (List.map lvl_of_level ty)
 
@@ -423,7 +423,7 @@ let check_sig_annot fd sig_annot =
 
 let get_annot ensure_annot f =
   let open SecurityAnnotations in
-  let sig_annot = get_signature f.f_annot.f_user_annot in
+  let sig_annot = get_signature f.f_annot.FInfo.f_user_annot in
   check_sig_annot f sig_annot;
 
   let process_argument i x =
@@ -443,7 +443,7 @@ let get_annot ensure_annot f =
   in
   let ain  = List.mapi process_argument f.f_args in
   let ainlevels = List.map (fun (_, x) -> x) ain in
-  let aout = List.mapi process_result f.f_ret_info.ret_annot in
+  let aout = List.mapi process_result f.f_ret_info.FInfo.ret_annot in
 
   let check_defined msg l =
     if List.exists (fun a -> a = None) l then
@@ -515,7 +515,7 @@ let get_annot ensure_annot f =
 (* -----------------------------------------------------------*)
 let declassify_expr ~loc env =
   function
-  | Pvar { gs = Slocal ; gv } -> Env.set env gv Public
+  | Pvar { gs = E.Slocal ; gv } -> Env.set env gv Public
   | _ ->
      warning Always loc "ignored #declassify: only local variables are supported";
      env
@@ -530,7 +530,7 @@ let rec ty_instr is_ct_asm fenv env i =
     let env, lvl = ty_expr ~loc ~public:false env e in
     ty_lval ~loc env x lvl
 
-  | Copn (_, _, Sopn.Opseudo_op (Odeclassify _), [ e ]) ->
+  | Copn (_, _, Sopn.Opseudo_op (Pseudo_operator.Odeclassify _), [ e ]) ->
      declassify_expr ~loc env e
 
   | Copn(xs, _, o, es) ->
@@ -538,7 +538,7 @@ let rec ty_instr is_ct_asm fenv env i =
     let env, lvl = ty_exprs_max ~loc ~public env es in
     ty_lvals1 ~loc env xs lvl
 
-  | Csyscall(xs, RandomBytes _, es) ->
+  | Csyscall(xs, Syscall_t.RandomBytes _, es) ->
     let env, _ = ty_exprs_max ~loc ~public:true env es in
     ty_lvals1 ~loc env xs Secret
 
@@ -584,7 +584,7 @@ let rec ty_instr is_ct_asm fenv env i =
     ty_lvals ~loc env xs olvls
   in
   if !Glob_options.debug then
-    Format.eprintf "%a: @[<v>before %a@ after %a@]@." L.pp_loc (i.i_loc.base_loc) Env.pp env Env.pp env1;
+    Format.eprintf "%a: @[<v>before %a@ after %a@]@." L.pp_loc (i.i_loc.L.base_loc) Env.pp env Env.pp env1;
   env1
 
 and ty_cmd is_ct_asm fenv env c =

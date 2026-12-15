@@ -64,7 +64,7 @@ let fill_in_missing_names
              match ad with
              | ADExplicit (n', _) when n' = n ->
               begin match e with
-                | Pvar { gv ; gs = Slocal }->
+                | Pvar { gv ; gs = E.Slocal }->
                    let x = L.unloc gv in
                    if is_reg_kind x.v_kind then ForcedReg x else ForcedNotReg e
                 | _ -> ForcedNotReg e
@@ -197,7 +197,7 @@ let pp_trace pd msfsize asmOp (i: int) fmt (tr: ('info, 'asm) trace) =
       L.pp_iloc i.i_loc
       pp_i_noloc i
   in
-  let j_noloc, j_loc = List.partition (fun i -> L.isdummy i.i_loc.base_loc) j in
+  let j_noloc, j_loc = List.partition (fun i -> L.isdummy i.i_loc.L.base_loc) j in
   Format.fprintf fmt "@[<v>%a@]" (pp_list "@ " pp_i) j_loc;
   if j_noloc <> [] then
     Format.fprintf fmt "@;<1 2>and:@;<1 4>@[<v>%a@]"
@@ -314,11 +314,11 @@ let collect_equality_constraints_in_func
           lvs
           op
           es
-    | Cassgn (Lvar x, AT_phinode, _, Pvar y) when
+    | Cassgn (Lvar x, E.AT_phinode, _, Pvar y) when
           is_gkvar y && kind_i x = kind_i y.gv ->
        names := Puf.union !names (Hv.find tbl (L.unloc y.gv)) (Hv.find tbl (L.unloc x));
        addv ii x y.gv
-    | Cassgn (Lvar x, AT_rename, _, Pvar y) when
+    | Cassgn (Lvar x, E.AT_rename, _, Pvar y) when
        is_gkvar y
        && kind_compatible (kind_i x) (kind_i y.gv)
        && not (is_stack_array x) ->
@@ -365,7 +365,7 @@ let collect_equality_constraints_in_func
           let intersects =
             let x = Puf.find phi_aliases (Hv.find tbl (L.unloc x)) in
             Sv.exists (fun z -> x = Puf.find phi_aliases (Hv.find tbl z)) in
-          if i_loc.uid_loc <> ii.L.uid_loc && intersects (assigns i_desc) then
+          if i_loc.L.uid_loc <> ii.L.uid_loc && intersects (assigns i_desc) then
             Hiloc.modify_def [] ii (List.cons i_loc) checked_renamings
       ) (Hv.find_default renames y [])
     ) live_out
@@ -712,18 +712,18 @@ module Regalloc (Arch : Arch_full.Arch)
       List.iter (fun ((_e, f) as fd) ->
       let ra =
          match f.f_cc with
-         | Export -> StackDirect
-         | Internal -> assert false
-         | Subroutine ->
+         | FInfo.Export -> StackDirect
+         | FInfo.Internal -> assert false
+         | FInfo.Subroutine ->
            match Arch.callstyle with
            | Arch_full.StackDirect -> StackDirect
            | Arch_full.ByReg { call = oreg; return } ->
              let dfl = oreg <> None && has_call_or_syscall f.f_body in
              let r = V.mk ("ra_"^f.f_name.fn_name) (Reg(Normal,Direct)) (tu Arch.reg_size) f.f_loc [] in
              let rastack =
-               match f.f_annot.retaddr_kind with
+               match f.f_annot.FInfo.retaddr_kind with
                | None -> dfl
-               | Some k -> dfl || k = OnStack in
+               | Some k -> dfl || k = FInfo.OnStack in
              (* Fixme: Add an option in Arch to say when the tmp reg is needed *)
              let tmp_needed =
                (* if ra is passed on the stack, the amount to add after the call is not the same
@@ -801,7 +801,7 @@ module Regalloc (Arch : Arch_full.Arch)
 let stable_call_conv = "stable_call_conv"
 
 let is_stable_call_conv f =
-  Annotations.has_symbol stable_call_conv f.f_annot.f_user_annot
+  Annotations.has_symbol stable_call_conv f.f_annot.FInfo.f_user_annot
 
 type internal_max_use_reg =
   { max_reg  : int;
@@ -810,11 +810,12 @@ type internal_max_use_reg =
     max_flag : int; }
 
 let default_max_use_reg =
-  let icc = Arch.internal_call_conv in
-  { max_reg  = List.length icc.icall_reg
-  ; max_regx = List.length icc.icall_regx
-  ; max_xreg = List.length icc.icall_xreg
-  ; max_flag = List.length icc.icall_rflag }
+  let { Arch_decl.icall_reg; icall_regx; icall_xreg; icall_rflag } =
+    Arch.internal_call_conv in
+  { max_reg  = List.length icall_reg
+  ; max_regx = List.length icall_regx
+  ; max_xreg = List.length icall_xreg
+  ; max_flag = List.length icall_rflag }
 
 let process_call_conv f =
   Annot.ensure_uniq1 stable_call_conv
@@ -836,7 +837,7 @@ let process_call_conv f =
         check_max_use "flag" d.max_flag max.max_flag;
         max)
       (fun loc _nid -> Annot.error ~loc "no attribute or = {reg = <int>; regx = <int>; xreg = <int>; flag = <int> } expected after %s" stable_call_conv))
-  f.f_annot.f_user_annot
+  f.f_annot.FInfo.f_user_annot
 
 let allocate_forced_registers return_addresses nv (vars: int Hv.t) tr (cnf: conflicts)
     (f: ('info, 'asm) func) (a: A.allocation) : conflicts =
@@ -891,7 +892,7 @@ let allocate_forced_registers return_addresses nv (vars: int Hv.t) tr (cnf: conf
       -> alloc_stmt s c
     | Copn (lvs, _, op, es) -> forced_registers loc nv vars tr c lvs op es a
     | Csyscall(lvs, _, es) ->
-       let get_a = function Pvar { gv ; gs = Slocal } -> L.unloc gv | _ -> assert false in
+       let get_a = function Pvar { gv ; gs = E.Slocal } -> L.unloc gv | _ -> assert false in
        let get_r = function Lvar gv -> L.unloc gv | _ -> assert false in
        alloc_args get_a loc es;
        alloc_ret  get_r loc lvs;
@@ -923,9 +924,10 @@ let allocate_forced_registers return_addresses nv (vars: int Hv.t) tr (cnf: conf
   else
     if is_stable_call_conv f then (
       warning Experimental loc "support for %s annotation is experimental" stable_call_conv;
-      let icc = Arch.internal_call_conv in
-      alloc_args_gen identity icc.icall_reg icc.icall_regx icc.icall_xreg icc.icall_rflag loc f.f_args;
-      alloc_ret_gen L.unloc icc.icall_reg icc.icall_regx icc.icall_xreg icc.icall_rflag loc f.f_ret);
+      let { Arch_decl.icall_reg; icall_regx; icall_xreg; icall_rflag } =
+        Arch.internal_call_conv in
+      alloc_args_gen identity icall_reg icall_regx icall_xreg icall_rflag loc f.f_args;
+      alloc_ret_gen L.unloc icall_reg icall_regx icall_xreg icall_rflag loc f.f_ret);
 
   let cnf = alloc_stmt f.f_body cnf in
   (match Arch.callstyle with
@@ -1169,9 +1171,9 @@ let subroutine_ra_by_stack f =
   | Arch_full.StackDirect -> true
   | Arch_full.ByReg { call = oreg } ->
     let dfl = oreg <> None && has_call_or_syscall f.f_body in
-    match f.f_annot.retaddr_kind with
+    match f.f_annot.FInfo.retaddr_kind with
     | None -> dfl
-    | Some k -> dfl || k = OnStack
+    | Some k -> dfl || k = FInfo.OnStack
 
 type callsite_tree =
   { sv : Sv.t option; sub : callsite_tree Miloc.t }
@@ -1328,7 +1330,7 @@ let global_allocation return_addresses (funcs: ('info, 'asm) func list) :
   let fn_vars_map : Sv.t Hf.t = Hf.create 17 in
   let fn_vars fn = Hf.find fn_vars_map fn in
   let is_subroutine f =
-    match f.f_cc with Subroutine -> true | Export | Internal -> false in
+    match f.f_cc with FInfo.Subroutine -> true | FInfo.Export | FInfo.Internal -> false in
   let preprocess f =
     let f = f |> Ssa.split_live_ranges false in
     Hf.add liveness_table f.f_name (Liveness.live_fd true f);
@@ -1336,17 +1338,18 @@ let global_allocation return_addresses (funcs: ('info, 'asm) func list) :
     let written, cg = written_vars_fc f in
     let ra =
       match f.f_cc with
-      | (Export | Internal) -> Sv.empty
-      | Subroutine -> vars_retaddr ra
+      | (FInfo.Export | FInfo.Internal) -> Sv.empty
+      | FInfo.Subroutine -> vars_retaddr ra
     in
     (* If stable_call_conv is used then all allowed registers are considered as written *)
     let written_call_conv =
       match process_call_conv f with
       | None -> Sv.empty
       | Some mu ->
-        let icc = Arch.internal_call_conv in
-        [List.take mu.max_reg icc.icall_reg; List.take mu.max_regx icc.icall_regx;
-         List.take mu.max_xreg icc.icall_xreg; List.take mu.max_flag icc.icall_rflag]
+        let { Arch_decl.icall_reg; icall_regx; icall_xreg; icall_rflag } =
+          Arch.internal_call_conv in
+        [List.take mu.max_reg icall_reg; List.take mu.max_regx icall_regx;
+         List.take mu.max_xreg icall_xreg; List.take mu.max_flag icall_rflag]
         |> List.flatten |> Sv.of_list in
     let all_vars = Sv.union ra (vars_fc f) in
     let all_vars =
@@ -1404,7 +1407,7 @@ let global_allocation return_addresses (funcs: ('info, 'asm) func list) :
   let eqc, tr, fr =
     collect_equality_constraints_in_prog
       Arch.asmOp
-      Arch.aparams.ap_is_move_op
+      Arch.aparams.Arch_params.ap_is_move_op
       "Regalloc"
       (asm_equality_constraints Arch.pointer_data Arch.reg_size)
       vars
@@ -1436,12 +1439,13 @@ let global_allocation return_addresses (funcs: ('info, 'asm) func list) :
       match process_call_conv f with
       | None -> conflicts
       | Some mu ->
-        let icc = Arch.internal_call_conv in
+        let { Arch_decl.icall_reg; icall_regx; icall_xreg; icall_rflag } =
+          Arch.internal_call_conv in
         let exclude =
-          List.flatten [List.drop mu.max_reg icc.icall_reg;
-                        List.drop mu.max_regx icc.icall_regx;
-                        List.drop mu.max_xreg icc.icall_xreg;
-                        List.drop mu.max_flag icc.icall_rflag ] in
+          List.flatten [List.drop mu.max_reg icall_reg;
+                        List.drop mu.max_regx icall_regx;
+                        List.drop mu.max_xreg icall_xreg;
+                        List.drop mu.max_flag icall_rflag ] in
         let fv = fn_vars f.f_name in
         List.fold_left (fun c x ->
           Sv.fold (fun y c -> conflicts_add_one Arch.pointer_data Arch.reg_size Arch.asmOp vars tr Lnone x y c) fv c)

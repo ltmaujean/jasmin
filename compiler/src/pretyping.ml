@@ -77,10 +77,10 @@ let pp_suffix fmt =
   function
   | PVp sz -> F.fprintf fmt "_%a" pp_wsize sz
   | PVs (sg, sz) -> F.fprintf fmt "_%s%a" (string_of_signess sg) pp_wsize sz
-  | PVv (ve, sz) -> F.fprintf fmt "_%s" (string_of_velem Unsigned sz ve)
+  | PVv (ve, sz) -> F.fprintf fmt "_%s" (string_of_velem W.Unsigned sz ve)
   | PVsv (sg, ve, sz) -> F.fprintf fmt "_%s" (string_of_velem sg sz ve)
   | PVx (szo, szi) -> F.fprintf fmt "_u%au%a" pp_wsize szo pp_wsize szi
-  | PVvv (ve, sz, ve', sz') -> F.fprintf fmt "_%s_%s" (string_of_velem Unsigned sz ve) (string_of_velem Unsigned sz' ve')
+  | PVvv (ve, sz, ve', sz') -> F.fprintf fmt "_%s_%s" (string_of_velem W.Unsigned sz ve) (string_of_velem W.Unsigned sz' ve')
 
 let pp_tyerror fmt (code : tyerror) =
   (* We do not need the extra verbosity of [debug] in this context *)
@@ -483,23 +483,23 @@ end  = struct
     let push_global env (x, ty, e) =
       let name = x.P.v_name in
       let x = rename_var (fully_qualified (fst env.e_bindings) name) x in
-      let env = push_core env name x ty Sglob in
+      let env = push_core env name x ty E.Sglob in
       { env with e_decls = P.MIglobal (x, e) :: env.e_decls }
 
     let push_param env (x, ty, e) =
       let name = x.P.v_name in
       let x = rename_var (fully_qualified (fst env.e_bindings) name) x in
-      let env = push_core env name x ty Slocal in
+      let env = push_core env name x ty E.Slocal in
       { env with e_decls = P.MIparam (x, e) :: env.e_decls }
 
     let push_local ?(warn=true) (env : 'asm env) ((v,ty) : P.pvar * P.epty) =
       env.e_declared := P.Spv.add v !(env.e_declared);
-      push_core ~warn env v.P.v_name v ty Slocal
+      push_core ~warn env v.P.v_name v ty E.Slocal
 
     let push_implicit (env : 'asm env) ((v,ty) : P.pvar * P.epty) =
       let vars = match env.e_bindings with (_, b) :: _, _ | [], b -> b.gb_vars in
       assert (not (Map.mem v.P.v_name vars));
-      push_core env v.P.v_name v ty Slocal
+      push_core env v.P.v_name v ty E.Slocal
 
     let iter_locals f (env : 'asm env) =
       P.Spv.iter f !(env.e_declared)
@@ -612,7 +612,7 @@ let tt_var_core (mode:tt_mode) (env : 'asm Env.env) { L.pl_desc = x; L.pl_loc = 
 
 let tt_var (mode:tt_mode) (env : 'asm Env.env) x =
   let v, ty, s = tt_var_core mode env x in
-  if s = Sglob then
+  if s = E.Sglob then
     rs_tyerror ~loc:(L.loc x) (StringError "global variables are not allowed here");
   v, ty
 
@@ -629,7 +629,7 @@ let tt_fun (env : 'asm Env.env) { L.pl_desc = x; L.pl_loc = loc; } =
 let check_ty_eq ~loc ~(from : P.epty) ~(to_ : P.epty) =
   if not (P.epty_equal from to_) then
     match from, to_ with
-    | ETarr _, ETarr _ -> () (* we delay typechecking until we know the lengths *)
+    | P.ETarr _, P.ETarr _ -> () (* we delay typechecking until we know the lengths *)
     | _, _ -> rs_tyerror ~loc (TypeMismatch (from, to_))
 
 (* -------------------------------------------------------------------- *)
@@ -650,7 +650,7 @@ let check_return_statement ~loc name (declared : P.epty list) (given : (L.t * P.
 let check_return_storage ~loc fname =
   List.iter2 (
     fun sto (y:'len P.gvar_i) ->
-      match sto, (L.unloc y).v_kind with
+      match sto, (L.unloc y).P.v_kind with
       | `Inline, W.Inline -> ()
       | `Reg ptr, W.Reg (_, ref) | `Stack ptr, W.Stack ref -> (
         match ptr, ref with
@@ -665,7 +665,7 @@ let check_return_storage ~loc fname =
         | `Pointer (Some `Constant), (W.Pointer W.Writable | W.Direct)
         | `Pointer None, W.Direct
         | `Direct, W.Pointer _
-        -> rs_tyerror ~loc (InvalidSignatureStorage(fname, sto, (L.unloc y).v_name, (L.unloc y).v_kind))
+        -> rs_tyerror ~loc (InvalidSignatureStorage(fname, sto, (L.unloc y).P.v_name, (L.unloc y).P.v_kind))
       )
       (* Global should never be returned, it is checked before this function is called in tt_fundef *)
       | _ , W.Global -> assert false
@@ -675,7 +675,7 @@ let check_return_storage ~loc fname =
       | `Reg _,   (W.Stack _ | W.Inline  | W.Const)
       | `Stack _, (W.Reg _   | W.Inline  | W.Const)
       | `Inline,  (W.Reg _   | W.Stack _ | W.Const)
-      -> rs_tyerror ~loc (InvalidSignatureStorage(fname, sto, (L.unloc y).v_name,(L.unloc y).v_kind))
+      -> rs_tyerror ~loc (InvalidSignatureStorage(fname, sto, (L.unloc y).P.v_name,(L.unloc y).P.v_kind))
     )
 
 (* -------------------------------------------------------------------- *)
@@ -699,7 +699,7 @@ let tt_sign = function
 (* -------------------------------------------------------------------- *)
 let tt_as_array ((loc, ty) : L.t * P.epty) : P.epty * P.pexpr_ =
   match ty with
-  | ETarr (ws, n) -> P.etw ws, n
+  | P.ETarr (ws, n) -> P.etw ws, n
   | _ -> rs_tyerror ~loc (InvalidArrayType ty)
 
 (* -------------------------------------------------------------------- *)
@@ -711,12 +711,12 @@ let wsize_max s1 s2 = if wsize_le s1 s2 then s2 else s1
 let max_ty ty1 ty2 =
   if P.epty_equal ty1 ty2 then Some ty1 else
   match ty1, ty2 with
-  | ETint, ETword _ -> Some ty2
-  | ETword _, ETint -> Some ty1
-  | ETword(None, w1), ETword(None, w2) ->
-      Some(ETword(None, Utils0.cmp_min W.wsize_cmp w1 w2))
+  | P.ETint, P.ETword _ -> Some ty2
+  | P.ETword _, P.ETint -> Some ty1
+  | P.ETword(None, w1), P.ETword(None, w2) ->
+      Some(P.ETword(None, Utils0.cmp_min W.wsize_cmp w1 w2))
   (* Do not allow implicite cast on wint, this is important for the pass wint_int *)
-  | ETword(Some _b, _w1), ETword(Some _b2, _w2) -> None
+  | P.ETword(Some _b, _w1), P.ETword(Some _b2, _w2) -> None
   | _, _ -> None
 
 let tt_vsize_op loc op (vs:S.vsize) (ve:S.vesize)  =
@@ -818,7 +818,7 @@ let op_info exn op (s : W.signedness option) (castop:S.castop) ty ws_cmp vs_cmp 
   | Some c ->
     let loc = L.loc c in
     match L.unloc c with
-    | CSS swz ->
+    | S.CSS swz ->
       let s1, ty = tt_swsize_op swz in
       let s =
         match s, s1 with
@@ -829,7 +829,7 @@ let op_info exn op (s : W.signedness option) (castop:S.castop) ty ws_cmp vs_cmp 
       in
       check_op_w loc op ty s ws_cmp
 
-    | CVS(vs, sg, ve) ->
+    | S.CVS(vs, sg, ve) ->
       let sg = tt_sign sg in
       (* Check the consistency between the sign annotation [s] of the operator
       and the sign [sg] of the vector elements *)
@@ -961,7 +961,7 @@ let op2_of_ty exn op s castop ty (info:sop2 op_info) =
   let tok = op_info exn (`Op2 op) s castop ty info.opi_wcmp info.opi_vcmp in
   info.opi_op tok
 
-let ensure_word exn ty = (max_ty ty (P.etw U256) |> oget ~exn)
+let ensure_word exn ty = (max_ty ty (P.etw W.U256) |> oget ~exn)
 
 let op2_of_pop2 exn ty (op : S.peop2) =
   match op with
@@ -1081,13 +1081,13 @@ let conv_ty : BinNums.coq_Z T.extended_type -> P.epty = function
     | T.ETbool       -> P.etbool
     | T.ETint        -> P.etint
     | T.ETword(s,ws) -> P.ETword(s,ws)
-    | T.ETarr (ws, n) -> P.ETarr (ws, PE (P.cnst (Conv.z_of_cz n)))
+    | T.ETarr (ws, n) -> P.ETarr (ws, P.PE (P.cnst (Conv.z_of_cz n)))
 
 let conv_cty : T.atype -> P.epty = function
     | T.Coq_abool    -> P.etbool
     | T.Coq_aint     -> P.etint
     | T.Coq_aword ws -> P.etw ws
-    | T.Coq_aarr (ws, n) -> P.ETarr (ws, PE (P.cnst (Conv.z_of_cz n)))
+    | T.Coq_aarr (ws, n) -> P.ETarr (ws, P.PE (P.cnst (Conv.z_of_cz n)))
 
 let type_of_op2 op =
   let (ty1, ty2), tyo = Operators.etype_of_op2 op in
@@ -1163,11 +1163,11 @@ let tt_pack ~loc nb es =
 (* -------------------------------------------------------------------- *)
 let combine_flags =
   List.map (fun c -> Printer.string_of_combine_flags c, c)
-    [CF_LT Signed; CF_LT Unsigned;
-     CF_LE Signed; CF_LE Unsigned;
+    [CF_LT W.Signed; CF_LT W.Unsigned;
+     CF_LE W.Signed; CF_LE W.Unsigned;
      CF_EQ; CF_NEQ;
-     CF_GE Signed; CF_GE Unsigned;
-     CF_GT Signed; CF_GT Unsigned]
+     CF_GE W.Signed; CF_GE W.Unsigned;
+     CF_GT W.Signed; CF_GT W.Unsigned]
 
 let is_combine_flags id =
   List.mem_assoc (L.unloc id) combine_flags
@@ -1299,14 +1299,14 @@ let rec tt_expr pd ?(mode=`AllVar) (env : 'asm Env.env) pe =
          | `Word _s, P.ETword(Some s', ws) ->
             if W.wsize_cmp ws sz <> Datatypes.Eq then
               rs_tyerror ~loc:(L.loc pe) (InvalidCast(ety,rty));
-            Papp1(Owi1(s', WIword_of_wint ws), e)
+            P.Papp1(Owi1(s', WIword_of_wint ws), e)
 
          | `Word _s, P.ETint ->
-            Papp1(Oword_of_int sz, e)
+            P.Papp1(Oword_of_int sz, e)
 
          | `WInt s, P.ETword(None, ws) ->
             let s = tt_sign s in
-            Papp1(Owi1 (s, WIwint_of_word ws), e)
+            P.Papp1(Owi1 (s, WIwint_of_word ws), e)
 
          | `WInt s, P.ETword (Some s', ws) ->
             let s = tt_sign s in
@@ -1318,7 +1318,7 @@ let rec tt_expr pd ?(mode=`AllVar) (env : 'asm Env.env) pe =
 
          | `WInt s, P.ETint ->
              let s = tt_sign s in
-             Papp1(Owi1(s, WIwint_of_int sz), e)
+             P.Papp1(Owi1(s, WIwint_of_int sz), e)
 
          | _ -> rs_tyerror ~loc:(L.loc pe) (InvalidCast(ety,rty))
        in
@@ -1376,7 +1376,7 @@ let rec tt_expr pd ?(mode=`AllVar) (env : 'asm Env.env) pe =
   | S.PEstring s ->
      let es = array_of_string s in
      let len = Z.of_int (List.length es) in
-     P.PappN (Oarray (Conv.cz_of_z len), es), P.(ETarr (U8, PE (Pconst len)))
+     P.PappN (Oarray (Conv.cz_of_z len), es), P.(ETarr (W.U8, PE (Pconst len)))
 
   | S.PEIf (pe1, pe2, pe3) ->
     let e1, _ty1 = tt_expr ~mode pd env pe1 in
@@ -1407,8 +1407,8 @@ and tt_type_annot pd (env : 'asm Env.env) (pty : S.ptype) : A.annotations * P.ep
   | S.TArray (ws, e) ->
      let loc, id, ety =
        match ws with
-       | TypeWsize ws -> L.loc pty, None, tt_swsize ws
-       | TypeSizeAlias id ->
+       | S.TypeWsize ws -> L.loc pty, None, tt_swsize ws
+       | S.TypeSizeAlias id ->
           let _, ty = Env.TypeAlias.get env id in
           L.loc id, Some (L.mk_loc (L.loc ty) (L.unloc id)), L.unloc ty in
      let ws =
@@ -1448,7 +1448,7 @@ let tt_vardecl dfl_writable pd (env : 'asm Env.env) ((annot, (sto, xty)), x) =
   let regkind = tt_reg_kind annot in
   let sto = tt_sto regkind (dfl_writable x) sto in
   let x = mk_var x sto xety xlc annot in
-  if P.is_ptr sto && not (P.is_ty_arr x.v_ty) then
+  if P.is_ptr sto && not (P.is_ty_arr x.P.v_ty) then
     rs_tyerror ~loc:xlc PtrOnlyForArray;
   L.mk_loc xlc (x, xety)
 
@@ -1461,12 +1461,12 @@ let tt_vardecls_push ?(warn=true) dfl_writable pd (env : 'asm Env.env) pxs =
 
 (* -------------------------------------------------------------------- *)
 let tt_param pd (env : 'asm Env.env) _loc (pp : S.pparam) : 'asm Env.env =
-  let ty = tt_type pd env pp.ppa_ty in
+  let ty = tt_type pd env pp.S.ppa_ty in
   let pe, ety = tt_expr ~mode:`OnlyParam pd env pp.S.ppa_init in
 
-  check_ty_eq ~loc:(L.loc pp.ppa_init) ~from:ety ~to_:ty;
+  check_ty_eq ~loc:(L.loc pp.S.ppa_init) ~from:ety ~to_:ty;
 
-  let x = mk_var (L.unloc pp.ppa_name) W.Const ty (L.loc pp.ppa_name) [] in
+  let x = mk_var (L.unloc pp.S.ppa_name) W.Const ty (L.loc pp.S.ppa_name) [] in
   let env = Env.Vars.push_param env (x,ety, pe) in
   env
 
@@ -1476,7 +1476,7 @@ let tt_lvalue pd (env : 'asm Env.env) { L.pl_desc = pl; L.pl_loc = loc; } =
 
   let reject_constant_pointers loc x =
     match x.P.v_kind with
-    | Stack (Pointer Constant) | Reg (_, Pointer Constant) ->
+    | W.Stack (W.Pointer W.Constant) | W.Reg (_, W.Pointer W.Constant) ->
        warning PedanticPretyping (L.i_loc0 loc) "Cannot write to the constant pointer %s" x.P.v_name
     | _ -> ()
   in
@@ -1489,7 +1489,7 @@ let tt_lvalue pd (env : 'asm Env.env) { L.pl_desc = pl; L.pl_loc = loc; } =
     let x, xty = tt_var `NoParam env x in
     loc, (fun _ -> P.Lvar (L.mk_loc loc x)), Some xty
 
-  | S.PLArray (al, aa, ws, ({ pl_loc = xlc } as x), pi, olen) ->
+  | S.PLArray (al, aa, ws, ({ L.pl_loc = xlc } as x), pi, olen) ->
     let x, xty  = tt_var `NoParam env x in
     reject_constant_pointers xlc x ;
     let ty,_ = tt_as_array (xlc, xty) in
@@ -1518,9 +1518,9 @@ let tt_lvalue pd (env : 'asm Env.env) { L.pl_desc = pl; L.pl_loc = loc; } =
 let prim_sig asmOp p : 'a P.gety list * 'a P.gety list * Sopn.arg_desc list =
   let f t = conv_cty t in
   let o = Sopn.asm_op_instr asmOp p in
-  List.map f o.tout,
-  List.map f o.tin,
-  o.i_out
+  List.map f o.Sopn.tout,
+  List.map f o.Sopn.tin,
+  o.Sopn.i_out
 
 let extract_size str : string * Sopn.prim_x86_suffix option =
   let get_size =
@@ -1533,19 +1533,19 @@ let extract_size str : string * Sopn.prim_x86_suffix option =
     | "128" -> PVp W.U128
     | "256" -> PVp W.U256
 
-    | "u8"   -> PVs (Unsigned, W.U8)
-    | "u16"  -> PVs (Unsigned, W.U16)
-    | "u32"  -> PVs (Unsigned, W.U32)
-    | "u64"  -> PVs (Unsigned, W.U64)
-    | "u128" -> PVs (Unsigned, W.U128)
-    | "u256" -> PVs (Unsigned, W.U256)
+    | "u8"   -> PVs (W.Unsigned, W.U8)
+    | "u16"  -> PVs (W.Unsigned, W.U16)
+    | "u32"  -> PVs (W.Unsigned, W.U32)
+    | "u64"  -> PVs (W.Unsigned, W.U64)
+    | "u128" -> PVs (W.Unsigned, W.U128)
+    | "u256" -> PVs (W.Unsigned, W.U256)
 
-    | "s8"   -> PVs (Signed, W.U8)
-    | "s16"  -> PVs (Signed, W.U16)
-    | "s32"  -> PVs (Signed, W.U32)
-    | "s64"  -> PVs (Signed, W.U64)
-    | "s128" -> PVs (Signed, W.U128)
-    | "s256" -> PVs (Signed, W.U256)
+    | "s8"   -> PVs (W.Signed, W.U8)
+    | "s16"  -> PVs (W.Signed, W.U16)
+    | "s32"  -> PVs (W.Signed, W.U32)
+    | "s64"  -> PVs (W.Signed, W.U64)
+    | "s128" -> PVs (W.Signed, W.U128)
+    | "s256" -> PVs (W.Signed, W.U256)
 
     | "2u8"   -> PVsv (W.Unsigned, W.VE8,  W.U16)
     | "4u8"   -> PVsv (W.Unsigned, W.VE8,  W.U32)
@@ -1599,7 +1599,7 @@ let extract_size str : string * Sopn.prim_x86_suffix option =
   | suf2 :: ((suf1 :: s) as tail) ->
      let sz = get_size suf2 in
      begin try match get_size suf1, sz with
-     | PVsv (_, ve1, sz1), PVsv (_, ve2, sz2) -> String.concat "_" (List.rev s), Some (PVvv (ve1, sz1, ve2, sz2))
+     | Sopn.PVsv (_, ve1, sz1), Sopn.PVsv (_, ve2, sz2) -> String.concat "_" (List.rev s), Some (Sopn.PVvv (ve1, sz1, ve2, sz2))
      | _, _ -> String.concat "_" (List.rev tail), Some sz
      with Not_found -> String.concat "_" (List.rev tail), Some sz
      end
@@ -1615,13 +1615,13 @@ let simplify_suffix ~loc =
   | PVsv (_sg, ve, sz) -> Some (PVv (ve, sz), fun x -> x)
   | PVv (ve, sz) -> Some (PVp sz, fun () ->
       warning SimplifyVectorSuffix (L.i_loc0 loc) "vector suffix simplified from %s to %a"
-        (string_of_velem Unsigned sz ve) pp_wsize sz)
+        (string_of_velem W.Unsigned sz ve) pp_wsize sz)
   | _ -> None
 
 let default_suffix =
   function
   | x :: _ -> x
-  | [] -> Sopn.PVp U8
+  | [] -> Sopn.PVp W.U8
 
 (**
 Deprecated intrinsic operators map (old name -> new name)
@@ -1646,7 +1646,7 @@ let tt_prim asmOp id =
   check_deprecated_intrinsic name loc;
   let c =
     match List.assoc name asmOp.Sopn.prim_string with
-    | PrimX86 (valid_suffixes, preop) ->
+    | Sopn.PrimX86 (valid_suffixes, preop) ->
       begin match match sz with
           | None -> default_suffix valid_suffixes |> preop
        | Some sfx ->
@@ -1659,7 +1659,7 @@ let tt_prim asmOp id =
         with | Some d -> d
             | None -> rs_tyerror ~loc (PrimWrongSuffix (name, valid_suffixes))
     end
-    | PrimARM _ | exception Not_found ->
+    | Sopn.PrimARM _ | exception Not_found ->
        let err msg = tyerror ~loc (UnknownPrim(s, msg)) in
        Tt_arm_m4.tt_prim err asmOp.Sopn.prim_string name sz
   in c
@@ -1750,7 +1750,7 @@ let cast_opn (arch_info : 'op P.arch_info) ~loc id ws =
   let invalid () = rs_tyerror ~loc (UnsupportedZeroExtend (name, ws)) in
   function
   | Oasm op ->
-    begin match arch_info.zero_extend_op op ws with
+    begin match arch_info.P.zero_extend_op op ws with
     | None -> invalid ()
     | Some op' -> Oasm op'
     end
@@ -1784,7 +1784,7 @@ let tt_lvalues (arch_info : 'asm P.arch_info) env loc (pimp, pls) implicit tys =
         List.map
           (function
            | ADExplicit _ -> None
-           | ADImplicit v -> Some (Var0.Var.vname v).v_name)
+           | ADImplicit v -> Some (Var0.Var.vname v).P.v_name)
           implicit in
 
       let iargs = List.pmap (Option.map String.uppercase_ascii) arguments in
@@ -1828,7 +1828,7 @@ let tt_lvalues (arch_info : 'asm P.arch_info) env loc (pimp, pls) implicit tys =
       a, pimp_c, !implicits
   in
 
-  let ls = List.map (tt_lvalue arch_info.pd env) pls in
+  let ls = List.map (tt_lvalue arch_info.P.pd env) pls in
   let ls = check_sig_lvs loc tys ls in
   let li =
     match pimp_c with
@@ -1839,15 +1839,15 @@ let tt_lvalues (arch_info : 'asm P.arch_info) env loc (pimp, pls) implicit tys =
         try List.assoc i implicits
         with Not_found ->
           rs_tyerror ~loc (string_error "implicit label %s need to be defined" i) in
-      let pargs = List.map get_implicit arch_info.flagnames in
-      let args = List.map (tt_expr_bool arch_info.pd env) pargs in
+      let pargs = List.map get_implicit arch_info.P.flagnames in
+      let args = List.map (tt_expr_bool arch_info.P.pd env) pargs in
       let doc (c, s) =
         let error loc = rs_tyerror ~loc (string_error " = ident is expected after %s" (L.unloc c)) in
         let a =
          Annot.on_attribute
             ~on_id:(fun loc _nid s -> L.mk_loc loc (S.PLVar (L.mk_loc loc s)))
             error (c,s) in
-        let _, flv, vty = tt_lvalue arch_info.pd env a in
+        let _, flv, vty = tt_lvalue arch_info.P.pd env a in
         let e, ety = P.PappN (Ocombine_flags (List.assoc (L.unloc c) combines), args), P.etbool in
         let e = vty |> Option.map_default (cast (L.loc a) e ety) e in
         let ety =
@@ -1880,22 +1880,22 @@ let arr_init (xi, ty) =
   let open P in
   match ty with
   | P.ETarr(ws, e) as ty ->
-    Cassgn (Lvar xi, AT_inline, P.gty_of_gety ty, P.Parr_init (ws, e))
+    Cassgn (Lvar xi, E.AT_inline, P.gty_of_gety ty, P.Parr_init (ws, e))
   | _           ->
     rs_tyerror ~loc:(L.loc xi) (InvalidArrayType ty)
 
 let cassgn_for (x: P.plval) (tg: E.assgn_tag) (ty: P.epty) (e: P.pexpr) :
   (unit, 'asm) P.pinstr_r =
-  Cassgn (x, tg, P.gty_of_gety ty, e)
+  P.Cassgn (x, tg, P.gty_of_gety ty, e)
 
 let mk_call loc inline lvs f es =
   let open P in
   begin match f.f_cc with
-  | Internal -> ()
-  | Export ->
+  | FInfo.Internal -> ()
+  | FInfo.Export ->
     if not inline then
       warning InlinedCallToExport (L.i_loc0 loc) "export function will be inlined"
-  | Subroutine when not inline ->
+  | FInfo.Subroutine when not inline ->
     let check_lval = function
       | Lnone _ | Lvar _ | Lasub _ -> ()
       | Lmem _ | Laset _ -> rs_tyerror ~loc (string_error "memory/array assignment are not allowed here") in
@@ -1905,20 +1905,20 @@ let mk_call loc inline lvs f es =
       | _ -> warning PedanticPretyping (L.i_loc0 loc)  "only variables and subarray are allowed in arguments of non-inlined function" in
     List.iter check_lval lvs;
     List.iter check_e es
-  | Subroutine -> ()
+  | FInfo.Subroutine -> ()
   end;
 
   (* Check writability *)
   let check_ptr_writable x =
      match x.v_kind with
-     | Stack (Pointer Writable) | Reg (_, Pointer Writable) -> true
+     | W.Stack (W.Pointer W.Writable) | W.Reg (_, W.Pointer W.Writable) -> true
      | _ -> false in
   let check_w x e =
     if check_ptr_writable x then
       let rec aux  = function
         | Pvar y | Psub(_, _, _, y, _) ->
           let y = L.unloc y.gv in
-          if not (check_ptr_writable y || y.v_kind = Stack Direct) then
+          if not (check_ptr_writable y || y.v_kind = W.Stack W.Direct) then
             rs_tyerror ~loc (string_error "argument %a needs to be writable" Printer.pp_pvar y)
         | Pif (_, _, e1, e2) -> aux e1; aux e2
         | _ -> assert false in
@@ -1967,7 +1967,7 @@ let create_is_var_init _pd loc args =
   if List.length args == 1 then
     let (e, _t) = List.at args 0 in
     let var_e = match e with
-      | P.Pvar v -> v.gv
+      | P.Pvar v -> v.P.gv
       | _ -> rs_tyerror ~loc (string_error "is_var_init expects a variable as an argument")
     in
     P.Pis_var_init (var_e)
@@ -2019,7 +2019,7 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
       let (f,fsig) = tt_fun env_rhs f in
       let lvs, is = tt_lvalues arch_info env_lhs (L.loc pi) ls None fsig.fs_tout in
       assert (is = []);
-      let es  = tt_exprs_cast arch_info.pd env_rhs (L.loc pi) args fsig.fs_tin in
+      let es  = tt_exprs_cast arch_info.P.pd env_rhs (L.loc pi) args fsig.fs_tin in
       let is_inline = P.is_inline annot f.P.f_cc in
       let annot =
         if is_inline || FInfo.is_export f.P.f_cc
@@ -2027,61 +2027,61 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
         else annot
       in
       [mk_i ~annot (mk_call (L.loc pi) is_inline lvs f es)]
-  | (ls, xs), `Raw, { pl_desc = PEPrim (f, args) }, None
+  | (ls, xs), `Raw, { L.pl_desc = S.PEPrim (f, args) }, None
         when L.unloc f = "spill" || L.unloc f = "unspill"  ->
     let op = L.unloc f in
     if ls <> None then rs_tyerror ~loc:(L.loc pi) (string_error "%s expects no implicit result" op);
     if xs <> [] then rs_tyerror ~loc:(L.loc pi) (string_error "%s expects no result" op);
-    let es = tt_exprs arch_info.pd env_rhs args in
+    let es = tt_exprs arch_info.P.pd env_rhs args in
     let doit (e, _) =
       match e with
-      | P.Pvar x when P.is_reg_kind (P.kind_i x.gv) -> e
+      | P.Pvar x when P.is_reg_kind (P.kind_i x.P.gv) -> e
       | _ ->  rs_tyerror ~loc:(L.loc pi) (string_error "%s expects only reg/reg ptr as arguments" op) in
     let es = List.map doit es in
     let op = if op = "spill" then Pseudo_operator.Spill else Pseudo_operator.Unspill in
-    let p = Sopn.Opseudo_op (Ospill(op, [] (* dummy info, will be fixed latter *))) in
-    [mk_i ~annot (P.Copn([], AT_keep, p, es))]
+    let p = Sopn.Opseudo_op (Pseudo_operator.Ospill(op, [] (* dummy info, will be fixed latter *))) in
+    [mk_i ~annot (P.Copn([], E.AT_keep, p, es))]
 
-  | (ls, xs), `Raw, { pl_desc = PEPrim (f, args) }, None when L.unloc f = "randombytes" ->
+  | (ls, xs), `Raw, { L.pl_desc = S.PEPrim (f, args) }, None when L.unloc f = "randombytes" ->
       (* FIXME syscall *)
       (* This is dirty but ... *)
       if ls <> None then rs_tyerror ~loc:(L.loc pi) (string_error "randombytes expects no implicit arguments");
       let loc, x, ty =
         match xs with
         | [x] ->
-          let loc, x, oty = tt_lvalue arch_info.pd env_lhs x in
+          let loc, x, oty = tt_lvalue arch_info.P.pd env_lhs x in
           let x, ty =
             match oty with
             | Some ty -> x, ty
             | None ->
                (* No destination: create a variable to hold the returned pointer, using the type of the argument *)
-               match tt_exprs arch_info.pd env_lhs args with
+               match tt_exprs arch_info.P.pd env_lhs args with
                | (_, ty) :: _ ->
-                  (fun _ -> Lvar (L.mk_loc loc P.(GV.mk "bytes" (Reg (Normal, Pointer Constant)) (gty_of_gety ty) loc []))),
+                  (fun _ -> P.Lvar (L.mk_loc loc P.(GV.mk "bytes" (W.Reg (W.Normal, W.Pointer W.Constant)) (gty_of_gety ty) loc []))),
                   ty
-               | [] -> x, P.(ETarr (U8, PE (Pconst Z.zero))) (* this will fail a few lines below in tt_exprs_cast *)
+               | [] -> x, P.(ETarr (W.U8, PE (Pconst Z.zero))) (* this will fail a few lines below in tt_exprs_cast *)
           in
           loc, x ty, ty
         | _ ->
           rs_tyerror ~loc:(L.loc pi)
             (string_error "only a single variable is allowed as destination of randombytes") in
       let _ = tt_as_array (loc, ty) in
-      let es = tt_exprs_cast arch_info.pd env_rhs (L.loc pi) args [ty] in
-      [mk_i (P.Csyscall([x], Syscall_t.RandomBytes (U8, Conv.cz_of_int 1), es))]
+      let es = tt_exprs_cast arch_info.P.pd env_rhs (L.loc pi) args [ty] in
+      [mk_i (P.Csyscall([x], Syscall_t.RandomBytes (W.U8, Conv.cz_of_int 1), es))]
 
-  | (ls, xs), `Raw, { pl_desc = PEPrim (f, args) }, None when L.unloc f = "swap" ->
+  | (ls, xs), `Raw, { L.pl_desc = S.PEPrim (f, args) }, None when L.unloc f = "swap" ->
       let loc = L.loc pi in
       if ls <> None then rs_tyerror ~loc (string_error "swap expects no implicit arguments");
       let ty, es =
         match args with
         | [ ex ; ey ] ->
-           let x, xty = tt_expr arch_info.pd env_rhs ex in
-           let y, yty = tt_expr arch_info.pd env_rhs ey in
+           let x, xty = tt_expr arch_info.P.pd env_rhs ex in
+           let y, yty = tt_expr arch_info.P.pd env_rhs ey in
            let ty = Option.get_exn  (max_ty xty yty)
                       (tyerror ~loc:(L.loc ey) (TypeMismatch (yty, xty))) in
            let () = match ty with
              | P.ETarr _ -> ()
-             | P.ETword(_, ws) when ws <= U64 -> ()
+             | P.ETword(_, ws) when ws <= W.U64 -> ()
              | _ ->
                 let w = match ty with P.ETword(w, _ws) -> w | _ -> None in
                 let ty = match P.gty_of_gety ty with P.Bty ty -> ty | _ -> assert false in
@@ -2095,48 +2095,48 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
       let lvs =
         match xs with
         | [ x ; y ] ->
-           let _, x, _ = tt_lvalue arch_info.pd env_lhs x in
-           let _, y, _ = tt_lvalue arch_info.pd env_lhs y in
+           let _, x, _ = tt_lvalue arch_info.P.pd env_lhs x in
+           let _, y, _ = tt_lvalue arch_info.P.pd env_lhs y in
            [ x ty ; y ty ]
         | _ -> rs_tyerror ~loc (InvalidArgCount (List.length xs, 2))
       in
-      let p = Sopn.Opseudo_op (Oswap Type.Coq_abool) in  (* The type is fixed later *)
+      let p = Sopn.Opseudo_op (Pseudo_operator.Oswap Type.Coq_abool) in  (* The type is fixed later *)
       [mk_i (P.Copn(lvs, Option.default default_tag tag, p, es))]
 
-  | (ls, xs), `Raw, { pl_desc = PEPrim (f, args) }, None when L.unloc f = "declassify" ->
+  | (ls, xs), `Raw, { L.pl_desc = S.PEPrim (f, args) }, None when L.unloc f = "declassify" ->
       let loc = L.loc pi in
       if ls <> None || xs <> [] then rs_tyerror ~loc (string_error "declassify returns no value");
       if List.length args <> 1 then rs_tyerror ~loc (InvalidArgCount (List.length args, 1));
-      let es = tt_exprs arch_info.pd env_rhs args |> List.map fst in
-      let op = Sopn.Opseudo_op (Odeclassify Type.Coq_abool) in
-      [mk_i (P.Copn([], AT_keep, op, es))]
+      let es = tt_exprs arch_info.P.pd env_rhs args |> List.map fst in
+      let op = Sopn.Opseudo_op (Pseudo_operator.Odeclassify Type.Coq_abool) in
+      [mk_i (P.Copn([], E.AT_keep, op, es))]
 
-  | ls, `Raw, { pl_desc = PEPrim (f, args) }, None ->
-      let p = tt_prim arch_info.asmOp f in
-      let tlvs, tes, arguments = prim_sig arch_info.asmOp p in
+  | ls, `Raw, { L.pl_desc = S.PEPrim (f, args) }, None ->
+      let p = tt_prim arch_info.P.asmOp f in
+      let tlvs, tes, arguments = prim_sig arch_info.P.asmOp p in
       let lvs, einstr = tt_lvalues arch_info env_lhs (L.loc pi) ls (Some arguments) tlvs in
-      let es  = tt_exprs_cast arch_info.pd env_rhs (L.loc pi) args tes in
-      let must_keep = lvs = [] || match p with Oslh _ -> true | _ -> false in
+      let es  = tt_exprs_cast arch_info.P.pd env_rhs (L.loc pi) args tes in
+      let must_keep = lvs = [] || match p with Sopn.Oslh _ -> true | _ -> false in
       mk_i (P.Copn(lvs, Option.default (if must_keep then E.AT_keep else default_tag) tag, p, es)) :: einstr
 
-  | ls, `Raw, { pl_desc = PEOp1 (`Cast(`ToWord ct), {pl_desc = PEPrim (f, args) }); pl_loc = loc} , None
+  | ls, `Raw, { L.pl_desc = S.PEOp1 (`Cast(`ToWord ct), {L.pl_desc = S.PEPrim (f, args) }); pl_loc = loc} , None
       ->
       let ws =
         match ct with
         | (ws, `Word _) -> ws
         | (_ws, `WInt _) -> rs_tyerror ~loc (string_error "invalid cast for asm operator")
         in
-      let p = tt_prim arch_info.asmOp f in
-      let id = Sopn.asm_op_instr arch_info.asmOp p in
+      let p = tt_prim arch_info.P.asmOp f in
+      let id = Sopn.asm_op_instr arch_info.P.asmOp p in
       let p = cast_opn arch_info ~loc:(L.loc pi) id ws p in
-      let tlvs, tes, arguments = prim_sig arch_info.asmOp p in
+      let tlvs, tes, arguments = prim_sig arch_info.P.asmOp p in
       let lvs, einstr = tt_lvalues arch_info env_lhs (L.loc pi) ls (Some arguments) tlvs in
-      let es  = tt_exprs_cast arch_info.pd env_rhs (L.loc pi) args tes in
+      let es  = tt_exprs_cast arch_info.P.pd env_rhs (L.loc pi) args tes in
       mk_i (P.Copn(lvs, Option.default default_tag tag, p, es)) :: einstr
 
   | (None,[lv]), `Raw, pe, None ->
-      let _, flv, vty = tt_lvalue arch_info.pd env_lhs lv in
-      let e, ety = tt_expr ~mode:`AllVar arch_info.pd env_rhs pe in
+      let _, flv, vty = tt_lvalue arch_info.P.pd env_lhs lv in
+      let e, ety = tt_expr ~mode:`AllVar arch_info.P.pd env_rhs pe in
       let e = vty |> Option.map_default (cast (L.loc pe) e ety) e in
       let ety =
         match vty with
@@ -2146,7 +2146,7 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
       let v = flv ety in
       let tg =
         P.(match v with
-            | Lvar v when kind_i v = Inline -> E.AT_inline
+            | Lvar v when kind_i v = W.Inline -> E.AT_inline
             | _ -> Option.default default_tag tag) in
       [mk_i (cassgn_for v tg ety e)]
 
@@ -2170,17 +2170,17 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
       let i = tt_assign env_lhs env_rhs ls eqop e None in
       let x, ty, e, is =
         match i with
-        | { i_desc = P.Cassgn (x, _, ty, e) ; _ } :: is -> x, ty, e, is
+        | { P.i_desc = P.Cassgn (x, _, ty, e) ; _ } :: is -> x, ty, e, is
         | _ -> rs_tyerror ~loc exn in
       let e' = oget ~exn:(tyerror ~loc exn) (P.expr_of_lval x) in
-      let c = tt_expr_bool arch_info.pd env_rhs cp in
-      mk_i (P.Cassgn (x, default_tag, ty, Pif (ty, c, e, e'))) :: is
+      let c = tt_expr_bool arch_info.P.pd env_rhs cp in
+      mk_i (P.Cassgn (x, default_tag, ty, P.Pif (ty, c, e, e'))) :: is
   in
   let tt_annot_decl env vd (aty: A.annotations * S.pstotype) =
     (* remember the environment prior to the declaration:
       it will be used to type-check the right-hand side initializing expression, if any *)
     let env_rhs = env in
-    let var = tt_vardecl (fun _ -> true) arch_info.pd env (aty, fst (L.unloc vd)) in
+    let var = tt_vardecl (fun _ -> true) arch_info.P.pd env (aty, fst (L.unloc vd)) in
     let env = Env.Vars.push_local env_rhs (L.unloc var) in
     let (ls, eq, op, ocp) = assign_from_decl vd in
     env, tt_assign env env_rhs ls eq op ocp
@@ -2189,7 +2189,7 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
   match L.unloc pi with
   | S.PIdecl (ty, vds) ->
      List.fold (fun env v ->
-         let var = tt_vardecl (fun _ -> true) arch_info.pd env ((annot, ty), v) in
+         let var = tt_vardecl (fun _ -> true) arch_info.P.pd env ((annot, ty), v) in
          Env.Vars.push_local env (L.unloc var))
        env
        vds, []
@@ -2208,26 +2208,26 @@ let rec tt_instr arch_info (env : 'asm Env.env) ((pannot,pi) : S.pinstr) : 'asm 
 
   | S.PIAssign (ls, eqop, pe, ocp) -> env, tt_assign env env ls eqop pe ocp
 
-  | PIAssert (msg, pe) ->
-     let e  = tt_assert arch_info.pd env pe in
+  | S.PIAssert (msg, pe) ->
+     let e  = tt_assert arch_info.P.pd env pe in
      env, [mk_i (P.Cassert (L.unloc msg, e))]
 
-  | PIIf (cp, st, sf) ->
-      let c  = tt_expr_bool arch_info.pd env cp in
+  | S.PIIf (cp, st, sf) ->
+      let c  = tt_expr_bool arch_info.P.pd env cp in
       let st = tt_block arch_info env st in
       let sf = Option.map_default (tt_block arch_info env) [] sf in
       env, [mk_i (P.Cif (c, st, sf))]
 
-  | PIFor ({ pl_loc = lx } as x, (d, i1, i2), s) ->
-      let i1   = tt_expr_int arch_info.pd env i1 in
-      let i2   = tt_expr_int arch_info.pd env i2 in
+  | S.PIFor ({ L.pl_loc = lx } as x, (d, i1, i2), s) ->
+      let i1   = tt_expr_int arch_info.P.pd env i1 in
+      let i2   = tt_expr_int arch_info.P.pd env i2 in
       let vx, _xty = tt_var `AllVar env x in
       let s    = tt_block arch_info env s in
       let d    = match d with `Down -> E.DownTo | `Up -> E.UpTo in
       env, [mk_i (P.Cfor (L.mk_loc lx vx, (d, i1, i2), s))]
 
-  | PIWhile (s1, e, s2) ->
-      let c  = tt_expr_bool arch_info.pd env e in
+  | S.PIWhile (s1, e, s2) ->
+      let c  = tt_expr_bool arch_info.P.pd env e in
       let s1 = Option.map_default (tt_block arch_info env) [] s1 in
       let s2 = Option.map_default (tt_block arch_info env) [] s2 in
       let a =
@@ -2250,10 +2250,10 @@ and tt_cmd arch_info env c =
 (* -------------------------------------------------------------------- *)
 let tt_funbody arch_info env (pb : S.pfunbody) =
   let env, bdy = tt_cmd arch_info env pb.S.pdb_instr in
-  let ret_loc = L.loc pb.pdb_ret in
+  let ret_loc = L.loc pb.S.pdb_ret in
   let ret =
     let for1 x = L.mk_loc (L.loc x) (tt_var `AllVar env x) in
-    List.map for1 (Option.default [] (L.unloc pb.pdb_ret)) in
+    List.map for1 (Option.default [] (L.unloc pb.S.pdb_ret)) in
   (bdy, ret_loc, ret)
 
 
@@ -2278,16 +2278,16 @@ let tt_call_conv _loc params returns cc =
         let loc = L.loc x in
         let x = L.unloc x in
         match x.P.v_kind with
-        | W.Reg(_, Direct) -> None
-        | W.Reg(_, Pointer writable) ->
-          if writable = Constant then
+        | W.Reg(_, W.Direct) -> None
+        | W.Reg(_, W.Pointer writable) ->
+          if writable = W.Constant then
             warning Always (L.i_loc0 loc) "no need to return a [reg const ptr] %a"
               Printer.pp_pvar x;
           List.index_of x args
         | _ -> assert false) returns in
     let is_writable_ptr k =
       match k with
-      | W.Reg(_, Pointer Writable) -> true
+      | W.Reg(_, W.Pointer W.Writable) -> true
       | _ -> false in
     let check_writable_param i x =
       let loc = L.loc x in
@@ -2310,10 +2310,10 @@ let rec add_reserved_i env (_,i) =
      List.fold_left (fun env id -> Env.add_reserved env (L.unloc id)) env ids
   | S.PIdeclinit (_, ids) ->
       List.fold_left (fun env id -> Env.add_reserved env (L.unloc (fst (L.unloc id)))) env ids
-  | PIArrayInit _ | PIAssign _ | PIAssert _ -> env
-  | PIIf(_, c, oc) -> add_reserved_oc (add_reserved_c' env c) oc
-  | PIFor(_, _, c) -> add_reserved_c' env c
-  | PIWhile(oc1, _, oc2) -> add_reserved_oc (add_reserved_oc env oc1) oc2
+  | S.PIArrayInit _ | S.PIAssign _ | S.PIAssert _ -> env
+  | S.PIIf(_, c, oc) -> add_reserved_oc (add_reserved_c' env c) oc
+  | S.PIFor(_, _, c) -> add_reserved_c' env c
+  | S.PIWhile(oc1, _, oc2) -> add_reserved_oc (add_reserved_oc env oc1) oc2
 
 and add_reserved_c env c =
   List.fold_left add_reserved_i env c
@@ -2340,8 +2340,8 @@ let add_known_implicits (arch_info : 'asm P.arch_info) env c =
   let env, known_implicits =
     List.map_fold (fun env (s1, s2) ->
         let s2 = create env s2 in
-        let env = Env.Vars.push_implicit env (mk_var s2 (Reg(Normal, Direct)) P.etbool L._dummy [], P.etbool) in
-        env, (s1, s2)) env arch_info.known_implicits in
+        let env = Env.Vars.push_implicit env (mk_var s2 (W.Reg(W.Normal, W.Direct)) P.etbool L._dummy [], P.etbool) in
+        env, (s1, s2)) env arch_info.P.known_implicits in
   Env.set_known_implicits env known_implicits
 
 
@@ -2351,7 +2351,7 @@ let warn_unused_variables env f =
   let pp_var fmt x = F.fprintf fmt "%s.%s" x.P.v_name (CoreIdent.string_of_uid x.P.v_id) in
   Env.Vars.iter_locals (fun x ->
    if not (P.Spv.mem x used) then
-     warning UnusedVar (L.i_loc0 x.v_dloc) "unused variable %a" pp_var x)
+     warning UnusedVar (L.i_loc0 x.P.v_dloc) "unused variable %a" pp_var x)
     env
 
 (* -------------------------------------------------------------------- *)
@@ -2424,9 +2424,9 @@ let tt_contract (arch_info : 'asm P.arch_info) env0 f_ret dfl_mut pf =
             (List.map
                (fun (a, (ty, ids)) ->
                  List.map (fun id -> (a, (ty, [ id ]))) ids)
-               pf.pdf_args)
+               pf.S.pdf_args)
         in
-        let pdf_rty = Option.default [] pf.pdf_rty in
+        let pdf_rty = Option.default [] pf.S.pdf_rty in
         let process_fields =
           List.iter (fun (id, pa) ->
               let loc = L.loc id in
@@ -2458,14 +2458,14 @@ let tt_contract (arch_info : 'asm P.arch_info) env0 f_ret dfl_mut pf =
             | Some ids ->
                 List.map2 (fun (a, (s, _)) id -> (a, (s, [ id ]))) pdf_args ids
           in
-          List.map_fold (tt_annot_paramdecls dfl_mut arch_info.pd) aux_env args
+          List.map_fold (tt_annot_paramdecls dfl_mut arch_info.P.pd) aux_env args
         in
         let f_iparams = List.flatten f_iparams in
         let f_iparams =
           List.map (fun x -> L.mk_loc (L.loc x) (fst (L.unloc x))) f_iparams
         in
         let get_clause env l =
-          List.map (fun e -> ("safety", tt_assert arch_info.pd env e)) l
+          List.map (fun e -> ("safety", tt_assert arch_info.P.pd env e)) l
         in
         let f_pre = get_clause env_pre pre in
 
@@ -2482,7 +2482,7 @@ let tt_contract (arch_info : 'asm P.arch_info) env0 f_ret dfl_mut pf =
             List.map2 (fun (a, ty) id -> (a, (ty, [ id ]))) pdf_rty outputs
           in
           List.map_fold
-            (tt_annot_paramdecls ~warn:false dfl_mut arch_info.pd)
+            (tt_annot_paramdecls ~warn:false dfl_mut arch_info.P.pd)
             env_pre outputs
         in
         let f_ires = List.flatten f_ires in
@@ -2498,25 +2498,25 @@ let tt_contract (arch_info : 'asm P.arch_info) env0 f_ret dfl_mut pf =
 (* -------------------------------------------------------------------- *)
 let tt_fundef (arch_info : 'asm P.arch_info) (env0 : 'asm Env.env) loc (pf : S.pfundef) : 'asm Env.env =
   let env = Env.Vars.clear_locals env0 in
-  if is_combine_flags pf.pdf_name then
-    rs_tyerror ~loc:(L.loc pf.pdf_name) (string_error "invalid function name");
-  let inret = Option.map_default (List.map L.unloc) [] (L.unloc pf.pdf_body.pdb_ret) in
+  if is_combine_flags pf.S.pdf_name then
+    rs_tyerror ~loc:(L.loc pf.S.pdf_name) (string_error "invalid function name");
+  let inret = Option.map_default (List.map L.unloc) [] (L.unloc pf.S.pdf_body.S.pdb_ret) in
   let dfl_mut x = List.mem x inret in
 
   let envb, args =
-    let env, args = List.map_fold (tt_annot_paramdecls dfl_mut arch_info.pd) env pf.pdf_args in
-    let env = add_known_implicits arch_info env pf.pdf_body.pdb_instr in
+    let env, args = List.map_fold (tt_annot_paramdecls dfl_mut arch_info.P.pd) env pf.S.pdf_args in
+    let env = add_known_implicits arch_info env pf.S.pdf_body.S.pdb_instr in
     env, List.flatten args in
-  let fs_tout = Option.map_default (List.map (tt_type arch_info.pd env |- snd |- snd)) [] pf.pdf_rty in
-  let ret_annot = Option.map_default (List.map fst) [] pf.pdf_rty in
+  let fs_tout = Option.map_default (List.map (tt_type arch_info.P.pd env |- snd |- snd)) [] pf.S.pdf_rty in
+  let ret_annot = Option.map_default (List.map fst) [] pf.S.pdf_rty in
   let ret_annot = List.map pannot_to_annotations ret_annot in
-  let body, ret_loc, xret = tt_funbody arch_info envb pf.pdf_body in
+  let body, ret_loc, xret = tt_funbody arch_info envb pf.S.pdf_body in
   let f_args = List.map (fun x -> L.mk_loc (L.loc x) (fst (L.unloc x))) args in
   let fs_tin = List.map (fun x -> snd (L.unloc x)) args in
   let f_ret = List.map (fun x -> L.mk_loc (L.loc x) (fst (L.unloc x))) xret in
-  let f_cc = tt_call_conv loc f_args f_ret pf.pdf_cc in
+  let f_cc = tt_call_conv loc f_args f_ret pf.S.pdf_cc in
   let annot, f_contract = tt_contract arch_info env0 f_ret dfl_mut pf in
-  let name = L.unloc pf.pdf_name in
+  let name = L.unloc pf.S.pdf_name in
   let fdef =
     { P.f_loc   = loc;
       P.f_annot = process_f_annot loc name f_cc annot;
@@ -2528,7 +2528,7 @@ let tt_fundef (arch_info : 'asm P.arch_info) (env0 : 'asm Env.env) loc (pf : S.p
       P.f_args  = List.map L.unloc f_args;
       P.f_body  = body;
       P.f_tyout = List.map P.gty_of_gety fs_tout;
-      P.f_ret_info = { ret_annot; ret_loc };
+      P.f_ret_info = { FInfo.ret_annot; ret_loc };
       P.f_ret   = f_ret; } in
 
   check_return_statement ~loc fdef.P.f_name fs_tout
@@ -2536,7 +2536,7 @@ let tt_fundef (arch_info : 'asm P.arch_info) (env0 : 'asm Env.env) loc (pf : S.p
 
   warn_unused_variables envb fdef;
 
-  let return_storage = Option.map_default (List.map (fst |- snd)) [] pf.pdf_rty in
+  let return_storage = Option.map_default (List.map (fst |- snd)) [] pf.S.pdf_rty in
   check_return_storage ~loc fdef.P.f_name return_storage f_ret;
 
   Env.Funs.push env0 fdef {fs_tin; fs_tout}
@@ -2545,11 +2545,11 @@ let tt_fundef (arch_info : 'asm P.arch_info) (env0 : 'asm Env.env) loc (pf : S.p
 let tt_global_def pd env (gd:S.gpexpr) =
   let f e =
     let pe,ety = tt_expr ~mode:`AllVar pd env e in
-    (L.mk_loc e.pl_loc pe, ety) in
+    (L.mk_loc e.L.pl_loc pe, ety) in
   match gd with
-  | S.GEexpr { pl_loc = loc; pl_desc = PEstring s } ->
+  | S.GEexpr { L.pl_loc = loc; pl_desc = S.PEstring s } ->
      let es = array_of_string s in
-     `Array (List.map (fun e -> L.mk_loc loc e, P.etw U8) es)
+     `Array (List.map (fun e -> L.mk_loc loc e, P.etw W.U8) es)
   | S.GEexpr e ->
     `Word (f e)
   | S.GEarray es ->
@@ -2588,19 +2588,19 @@ let tt_global pd (env : 'asm Env.env) _loc (gd: S.pglobal) : 'asm Env.env =
 
 
 let tt_typealias (arch_info : 'asm P.arch_info) env id annot ty =
-  let alias = tt_type arch_info.pd env ty in
+  let alias = tt_type arch_info.P.pd env ty in
   Env.TypeAlias.push env id annot alias
 
 (* -------------------------------------------------------------------- *)
 let rec tt_item (arch_info : 'asm P.arch_info) (env : 'asm Env.env) pt : 'asm Env.env =
   match L.unloc pt with
-  | S.PParam  pp -> tt_param  arch_info.pd env (L.loc pt) pp
+  | S.PParam  pp -> tt_param  arch_info.P.pd env (L.loc pt) pp
   | S.PFundef pf -> tt_fundef arch_info env (L.loc pt) pf
-  | S.PGlobal pg -> tt_global arch_info.pd env (L.loc pt) pg
+  | S.PGlobal pg -> tt_global arch_info.P.pd env (L.loc pt) pg
   | S.Pexec   pf ->
     Env.Exec.push (L.loc pt)
-      (fst (tt_fun env pf.pex_name)).P.f_name
-      (List.map (fun (x, y) -> S.parse_int x, S.parse_int y) pf.pex_mem)
+      (fst (tt_fun env pf.S.pex_name)).P.f_name
+      (List.map (fun (x, y) -> S.parse_int x, S.parse_int y) pf.S.pex_mem)
       env
   | S.Prequire (from, fs) ->
     List.fold_left (tt_file_loc arch_info from) env fs

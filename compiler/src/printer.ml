@@ -27,7 +27,7 @@ let string_of_combine_flags = function
 (* -------------------------------------------------------------------- *)
 let as_string es =
   List.map (function
-  | Papp1 (Oword_of_int U8, Pconst z) -> char_of_int (Z.to_int z)
+  | Papp1 (Oword_of_int Wsize.U8, Pconst z) -> char_of_int (Z.to_int z)
   | _ -> raise Not_found
   ) es |> String.of_list
 
@@ -139,10 +139,10 @@ let pp_escape_string fmt =
 let rec pp_simple_attribute fmt =
   function
   | Annotations.Aint z -> Z.pp_print fmt z
-  | Aid s -> F.fprintf fmt "%s" s
-  | Astring s -> F.fprintf fmt "\"%a\"" pp_escape_string s
-  | Aws ws -> F.fprintf fmt "%s" (string_of_ws ws)
-  | Astruct a -> F.fprintf fmt "{%a}" pp_annotations a
+  | Annotations.Aid s -> F.fprintf fmt "%s" s
+  | Annotations.Astring s -> F.fprintf fmt "\"%a\"" pp_escape_string s
+  | Annotations.Aws ws -> F.fprintf fmt "%s" (string_of_ws ws)
+  | Annotations.Astruct a -> F.fprintf fmt "{%a}" pp_annotations a
 
 and pp_attribute fmt = function
   | None -> ()
@@ -217,7 +217,7 @@ let rec pp_gi ~debug pp_info pp_len pp_opn pp_var fmt i =
 
   | Cfor(i, (dir, lo, hi), c) ->
     let dir, e1, e2 =
-      if dir = UpTo then "to", lo, hi else "downto", hi, lo in
+      if dir = E.UpTo then "to", lo, hi else "downto", hi, lo in
     F.fprintf fmt "@[<v>for %a = @[%a %s@ %a@] %a@]"
       (pp_gvar_i pp_var) i (pp_ge ~debug pp_len pp_var) e1 dir (pp_ge ~debug pp_len pp_var) e2
       (pp_cblock ~debug pp_info pp_len pp_opn pp_var) c
@@ -302,7 +302,7 @@ let pp_header_ pp_size pp_var fmt fd =
   F.fprintf fmt "fn %s @[(%a)@] -> @[(%a)@]"
     fd.f_name.fn_name
     (pp_list ",@ " pp_vd) fd.f_args
-    (pp_return_type pp_size) (List.combine fd.f_ret_info.ret_annot (List.map2 set_var_type ret fd.f_tyout))
+    (pp_return_type pp_size) (List.combine fd.f_ret_info.FInfo.ret_annot (List.map2 set_var_type ret fd.f_tyout))
 
 let pp_pfun ~debug pp_size pp_opn pp_var fmt fd =
   let ds = ScopeTree.get_declaration_sites fd in
@@ -325,7 +325,7 @@ let pp_pfun ~debug pp_size pp_opn pp_var fmt fd =
       (pp_list ",@ " pp_var) ret in
 
   F.fprintf fmt "@[<v>%a%a%a%a {@   @[<v>%a@ %a@]@ }@]"
-   pp_annotations fd.f_annot.f_user_annot
+   pp_annotations fd.f_annot.FInfo.f_user_annot
    (pp_ocontract ~debug pp_size pp_var) fd.f_contract
    pp_call_conv fd.f_cc
    (pp_header_ pp_size pp_var) fd
@@ -370,7 +370,7 @@ let pp_eptype ~debug fmt ty =
       let sg =
         match sg with
         | None -> "u"
-        | Some sg -> if sg = Unsigned then "ui" else "si"
+        | Some sg -> if sg = Wsize.Unsigned then "ui" else "si"
       in
       Format.fprintf fmt "%s%i" sg (int_of_ws sz)
   | ETarr(ws, len) ->
@@ -393,7 +393,7 @@ let pp_fun_ ~debug ?pp_locals ?(pp_info=pp_noinfo) pp_opn pp_var fmt fd =
     F.fprintf fmt "return @[(%a)@];"
       (pp_list ",@ " pp_var) ret in
   F.fprintf fmt "@[<v>%a%a%a%a {@   @[<v>%a@ %a@ %a@]@ }@]"
-   pp_annotations fd.f_annot.f_user_annot
+   pp_annotations fd.f_annot.FInfo.f_user_annot
    (pp_ocontract ~debug pp_len pp_var) fd.f_contract
    pp_call_conv fd.f_cc
    (pp_header_ pp_len pp_var) fd

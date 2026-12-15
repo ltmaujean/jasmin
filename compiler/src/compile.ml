@@ -33,12 +33,12 @@ let rec warn_extra_i pd msfsize asmOp i =
   match i.i_desc with
   | Cassgn (_, tag, _, _) | Copn (_, tag, _, _) -> (
       match tag with
-      | AT_rename ->
+      | E.AT_rename ->
           warning ExtraAssignment i.i_loc
             "@[<v>extra assignment introduced:@;<0 2>%a@]"
             (Printer.pp_instr ~debug:false pd msfsize asmOp)
             i
-      | AT_inline ->
+      | E.AT_inline ->
           hierror ~loc:(Lmore i.i_loc) ~kind:"compilation error" ~internal:true
             "@[<v>AT_inline flag remains in instruction:@;<0 2>@[%a@]@]"
             (Printer.pp_instr ~debug:false pd msfsize asmOp)
@@ -203,10 +203,10 @@ let compile (type reg regx xreg rflag cond asm_op extra_op)
           let oconv = Option.map conv in
           let r =
           match extra.Expr.sf_return_address with
-          | RAstack (None, _, _, _)
-          | RAnone -> Regalloc.StackDirect
-          | RAreg (r, tmp) -> ByReg (conv r, oconv tmp)
-          | RAstack (Some call, return, _, tmp) -> StackByReg (conv call, oconv return, oconv tmp)
+          | Expr.RAstack (None, _, _, _)
+          | Expr.RAnone -> Regalloc.StackDirect
+          | Expr.RAreg (r, tmp) -> Regalloc.ByReg (conv r, oconv tmp)
+          | Expr.RAstack (Some call, return, _, tmp) -> Regalloc.StackByReg (conv call, oconv return, oconv tmp)
           in Hf.add ra fd.f_name r
           ) fds;
       ra
@@ -246,19 +246,19 @@ let compile (type reg regx xreg rflag cond asm_op extra_op)
       let osubst = Option.map csubst in
       fun fe ->
       match fe.Expr.sf_return_address with
-      | RAreg (ret, tmp) -> { fe with Expr.sf_return_address = RAreg (csubst ret, osubst tmp) }
-      | RAstack (c, r, n, t) -> { fe with Expr.sf_return_address = RAstack (osubst c, osubst r, n, osubst t) }
-      | RAnone ->
+      | Expr.RAreg (ret, tmp) -> { fe with Expr.sf_return_address = Expr.RAreg (csubst ret, osubst tmp) }
+      | Expr.RAstack (c, r, n, t) -> { fe with Expr.sf_return_address = Expr.RAstack (osubst c, osubst r, n, osubst t) }
+      | Expr.RAnone ->
          let ro = RA.get_reg_oracle (fun _ -> true) killed fd in
          { fe with
            Expr.sf_save_stack =
              (match fe.Expr.sf_save_stack with
-             | (SavedStackNone | SavedStackStk _) as s -> s
-             | SavedStackReg _ ->
-                match ro.ro_rsp with
-                | Some r -> SavedStackReg (Conv.cvar_of_var r)
+             | (Expr.SavedStackNone | Expr.SavedStackStk _) as s -> s
+             | Expr.SavedStackReg _ ->
+                match ro.Regalloc.ro_rsp with
+                | Some r -> Expr.SavedStackReg (Conv.cvar_of_var r)
                 | None -> callee_saved_error fd 0)
-         ; Expr.sf_to_save = fixup_to_save fd ro.ro_to_save fe.Expr.sf_to_save
+         ; Expr.sf_to_save = fixup_to_save fd ro.Regalloc.ro_to_save fe.Expr.sf_to_save
          }
     in
     let fds = List.map (fun (e, fd) -> subst_sf_return_address fd e, fd) fds in
@@ -315,8 +315,8 @@ let compile (type reg regx xreg rflag cond asm_op extra_op)
         let (_, va) = Hv.find harrs (L.unloc x) in
         List.init (Array.length va) (fun _ -> [])
       with Not_found -> [a] in
-    let ret_annot = List.flatten (List.map2 do_outannot fd.f_ret fd.f_ret_info.ret_annot) in
-    let finfo = fd.f_loc, fd.f_annot, fd.f_cc, { fd.f_ret_info with ret_annot } in
+    let ret_annot = List.flatten (List.map2 do_outannot fd.f_ret fd.f_ret_info.FInfo.ret_annot) in
+    let finfo = fd.f_loc, fd.f_annot, fd.f_cc, { fd.f_ret_info with FInfo.ret_annot } in
     { Array_expansion.vars; arrs = !arrs; finfo }
   in
 
@@ -388,7 +388,7 @@ let compile (type reg regx xreg rflag cond asm_op extra_op)
   in
 
   let szs_of_fn fn =
-    match (get_annot fn).stack_zero_strategy with
+    match (get_annot fn).FInfo.stack_zero_strategy with
     | Some (szs, None) when wsize_lt Arch.max_store_size Arch.sp_min_align ->
         (* The default clear step is the frame alignment, which
            [sp_min_align] may raise beyond the widest store the
@@ -512,8 +512,8 @@ let compile (type reg regx xreg rflag cond asm_op extra_op)
     List.fold_right
       (fun fd acc ->
         match fd.f_cc with
-        | Export -> conv fd :: acc
-        | Internal | Subroutine -> acc)
+        | FInfo.Export -> conv fd :: acc
+        | FInfo.Internal | FInfo.Subroutine -> acc)
       (snd prog) []
   in
 

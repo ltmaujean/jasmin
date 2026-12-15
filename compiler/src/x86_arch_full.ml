@@ -32,7 +32,7 @@ module X86_core = struct
   let asm_e = X86_extra.x86_extra atoI
   let aparams = X86_params.x86_params atoI
 
-  let not_saved_stack = (X86_params.x86_liparams atoI).lip_not_saved_stack
+  let not_saved_stack = (X86_params.x86_liparams atoI).Linearization.lip_not_saved_stack
 
   let pp_asm = Pp_x86.print_prog
 
@@ -53,7 +53,7 @@ module X86_core = struct
 
   let is_ct_asm_op (o : asm_op) =
     match o with
-    | DIV _ | IDIV _ -> false
+    | X86_instr_decl.DIV _ | X86_instr_decl.IDIV _ -> false
     | _ -> true
 
   (* All of the extra ops compile into CT instructions (no DIV). *)
