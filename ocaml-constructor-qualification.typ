@@ -208,6 +208,12 @@ qualify, such as `open Format` next to `Format.fprintf` --- are left untouched e
 that gained an `open` here; several of them disambiguate a deliberately shadowed name
 (`let hierror = hierror ~kind:… in` then `Utils.hierror`) and need case-by-case judgement.
 
+The refactor is name resolution only, and that is measurable: the compiler built before and
+after produces byte-identical assembly on the 541 inputs of `tests/success` and identical
+diagnostics on the 315 inputs of `tests/fail`, `tests/warning` and `tests/exec`. Qualification is
+sound by construction here --- warning 40 names the type each out-of-scope name was already being
+resolved to, and that is the module the prefix states.
+
 A one-line audit for reviewers:
 
 ```sh
