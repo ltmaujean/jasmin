@@ -528,7 +528,7 @@ Proof using spill_prog_ok rE_decl_eq.
     + by apply hi => //; clear -hsub; SvD.fsetdec.
     by apply hc => //; clear -hsub; SvD.fsetdec.
   + move=> x tg ty e ii env env' c' [<- <-]; rewrite vars_I_assgn /vars_lval => hsub.
-    apply wequiv_assgn_rel_eq_R with (checker_st_ve S) env => //.
+    apply wequiv_assgn_rel_eq with (checker_st_ve S) env => //.
     + by split => //; rewrite /read_es /= read_eE; clear -hsub; SvD.fsetdec.
     by split => //; rewrite /vars_lvals /read_rvs /vrvs /= read_rvE vrv_recE; clear -hsub; SvD.fsetdec.
   + move=> xs tg o es ii env env' c' hspill hsub.

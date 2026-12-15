@@ -2053,7 +2053,7 @@ Proof using cu.
   t_xrbindP => t' _ -> -> ?; eexists; eauto.
 Qed.
 
-Lemma wequiv_assgn_rel_eq_R d de d' ii1 x1 tg1 ty e1 ii2 x2 tg2 e2 :
+Lemma wequiv_assgn_rel_eq d de d' ii1 x1 tg1 ty e1 ii2 x2 tg2 e2 :
   check_es d [::e1] [::e2] de ->
   check_lvals de [::x1] [::x2] d' ->
   wequiv (R d) [:: MkI ii1 (Cassgn x1 tg1 ty e1)] [:: MkI ii2 (Cassgn x2 tg2 ty e2)] (R d').
