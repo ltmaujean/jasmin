@@ -10,6 +10,8 @@ open Expr
 open Psem_defs
 open Values
 open Sem_params
+open Wsize
+open Memory_model
 
 exception Eval_error of instr_info * Utils0.error
 

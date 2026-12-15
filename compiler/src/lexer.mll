@@ -1,6 +1,7 @@
 {
   open Utils
   open Parser
+  open Wsize
 
   module L = Location
   module S = Syntax
@@ -100,12 +101,12 @@
 
   let size_of_string =
   function
-  | "8"   -> Wsize.U8
-  | "16"  -> Wsize.U16
-  | "32"  -> Wsize.U32
-  | "64"  -> Wsize.U64
-  | "128" -> Wsize.U128
-  | "256" -> Wsize.U256
+  | "8"   -> U8
+  | "16"  -> U16
+  | "32"  -> U32
+  | "64"  -> U64
+  | "128" -> U128
+  | "256" -> U256
   | _ -> assert false
 
 

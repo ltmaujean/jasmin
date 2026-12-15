@@ -1,4 +1,5 @@
 open Stack_alloc
+open Operators
 
 let pp_var ~debug fmt x =
   Printer.pp_var ~debug fmt (Conv.var_of_cvar x)

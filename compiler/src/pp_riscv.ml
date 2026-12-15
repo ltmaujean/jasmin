@@ -7,6 +7,7 @@ open Asm_utils
 (* Architecture imports*)
 open Riscv_decl
 open Riscv_instr_decl
+open Wsize
 
 let arch = riscv_decl
 let imm_pre = ""

@@ -1,5 +1,8 @@
 open Utils
 open Prog
+open Wsize
+open Pseudo_operator
+open Slh_ops
 module L = Location
 
 let is_array_copy (x:lval) (e:expr) =
@@ -54,7 +57,7 @@ and iac_instr_r pd gd loc ir =
       | Some (ws, n) ->
           warning IntroduceArrayCopy
             loc "an array copy is introduced";
-          let op = Pseudo_operator.Ocopy(ws, Conv.cz_of_int n) in
+          let op = Ocopy(ws, Conv.cz_of_int n) in
           Copn([x], t, Sopn.Opseudo_op op, [e])
     end
   | Cif (b, th, el) -> Cif (b, iac_stmt pd gd th, iac_stmt pd gd el)
@@ -63,11 +66,11 @@ and iac_instr_r pd gd loc ir =
   | Copn (xs,t,o,es) ->
 
     begin match o, xs with
-    | Sopn.Opseudo_op(Pseudo_operator.Ospill(o,_)), _ ->
+    | Sopn.Opseudo_op(Ospill(o,_)), _ ->
       let tys = List.map (fun e -> Conv.cty_of_ty (Typing.ty_expr pd gd loc e)) es in
-      Copn(xs,t, Sopn.Opseudo_op(Pseudo_operator.Ospill(o, tys)), es)
+      Copn(xs,t, Sopn.Opseudo_op(Ospill(o, tys)), es)
 
-    | Sopn.Opseudo_op(Pseudo_operator.Ocopy(ws, _)), [x] ->
+    | Sopn.Opseudo_op(Ocopy(ws, _)), [x] ->
       (* Fix the size it is dummy for the moment *)
       let xn = size_of_lval x in
       let wsn = size_of_ws ws in
@@ -78,18 +81,18 @@ and iac_instr_r pd gd loc ir =
           xn wsn
       else
         let len = xn / wsn in
-        let op = Pseudo_operator.Ocopy (ws, Conv.cz_of_int len) in
+        let op = Ocopy (ws, Conv.cz_of_int len) in
         Copn(xs,t,Sopn.Opseudo_op op, es)
     | Sopn.Opseudo_op(Ocopy _), _ -> assert false
-    | Sopn.Opseudo_op(Pseudo_operator.Oswap _), x::_ ->
+    | Sopn.Opseudo_op(Oswap _), x::_ ->
       (* Fix the type it is dummy for the moment *)
       let ty = Conv.cty_of_ty (Typing.ty_lval pd gd loc x) in
-      Copn(xs, t, Sopn.Opseudo_op(Pseudo_operator.Oswap ty), es)
-    | Sopn.Opseudo_op(Pseudo_operator.Oswap _), [] -> assert false
+      Copn(xs, t, Sopn.Opseudo_op(Oswap ty), es)
+    | Sopn.Opseudo_op(Oswap _), [] -> assert false
     | Sopn.Oslh (SLHprotect_ptr _), [Lvar x] ->
       (* Fix the size it is dummy for the moment *)
       let ws, len = array_kind (L.unloc x).v_ty in
-      let op = Slh_ops.SLHprotect_ptr (ws, Conv.cz_of_int len) in
+      let op = SLHprotect_ptr (ws, Conv.cz_of_int len) in
       Copn(xs,t, Sopn.Oslh op, es)
     | Sopn.Oslh (SLHprotect_ptr _), _ -> assert false
     | Sopn.Opseudo_op (Odeclassify _), _ ->

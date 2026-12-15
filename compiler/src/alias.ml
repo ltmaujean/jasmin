@@ -2,6 +2,8 @@ open Utils
 open Printer
 open Prog
 open Wsize
+open Pseudo_operator
+open Slh_ops
 
 let hierror = hierror ~kind:"compilation error" ~sub_kind:"stack allocation"
 (* Most of the errors have no location initially, but they are added later
@@ -12,7 +14,7 @@ type range = int * int
 type sub_slice_kind =
   | Exact of range
     (* the range is exact *)
-  | Sub of Wsize.wsize
+  | Sub of wsize
     (* the precise offset is not known, we remember that it is a subpart
        and its alignment *)
 
@@ -271,7 +273,7 @@ let link_array_return params a xs es cc =
 let opn_cc o =
   match o with
   | Sopn.Oslh (SLHprotect_ptr_fail _) -> Some [Some 0]
-  | Sopn.Opseudo_op(Pseudo_operator.Oswap _) -> Some [Some 1; Some 0]
+  | Sopn.Opseudo_op(Oswap _) -> Some [Some 1; Some 0]
   | _ -> None
 
 let rec analyze_instr_r params cc a =
