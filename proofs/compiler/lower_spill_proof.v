@@ -30,14 +30,6 @@ Context
 
 Notation gd := (p_globs p).
 
-Lemma is_spill_opP o :
-  is_reflect (fun p => Opseudo_op (Ospill p.1 p.2)) o (is_spill_op o).
-Proof.
-case: o => [[]||]; try by constructor.
-move=> ?? /=; rewrite -[_ (Ospill _ _)]/((fun p => _ (Ospill p.1 p.2)) (_, _)).
-exact: Is_reflect_some.
-Qed.
-
 Lemma eq_globs : gd = p_globs p'.
 Proof using spill_prog_ok. by move: spill_prog_ok; rewrite /spill_prog; t_xrbindP => ? _ <-. Qed.
 
