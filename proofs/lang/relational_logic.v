@@ -519,7 +519,7 @@ Proof. move=> ?? h; exact: (xrutt_trigger _ _ h). Qed.
 (* FIXME: is this OK or should it be propagated down to the following 4 proofs? *)
 Local Set Default Proof Using "rE_decl_eq".
 
-Lemma preRelDeclassifyP dv :
+Lemma preRelDeclassify_refl dv :
   preRelDeclassify (Edeclassify dv) (Edeclassify dv).
 Proof.
 rewrite /preRelDeclassify /EPreRel subevent_withErrorP; exact: rE_decl_eq_pre.
@@ -530,7 +530,7 @@ Lemma event_of_opn_uincl d m :
 Proof.
 move=> vs1 vs2 e uincl he; exists e; first exact: event_of_opn_values_uincl uincl he.
 case: d he => [ty|n] /=; t_xrbindP.
-all: by move=> *; subst e; exact: preRelDeclassifyP.
+all: by move=> *; subst e; exact: preRelDeclassify_refl.
 Qed.
 
 Lemma event_of_opn_eq d m :

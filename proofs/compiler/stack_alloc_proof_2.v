@@ -3852,15 +3852,15 @@ Proof using P'_globs hshparams hsaparams is_move_opP Halloc_fd hwf_pmap hwf_Slot
         by case: (ty) hty => // ws len _; exists ws, len.
       subst ty => s1 s2 e1 [hvalid _ _ _ _]; apply: rbindP => vs hes he1.
       rewrite P'_globs; exists e1; first exact: hev hvalid hes he1.
-      move: he1 => /=; t_xrbindP=> _ v _ dv _ <-; exact: preRelDeclassifyP.
+      move: he1 => /=; t_xrbindP=> _ v _ dv _ <-; exact: preRelDeclassify_refl.
     t_xrbindP=> table0 _ es' he [rmap' xs'] _ /= ???; subst table0 rmap' c2.
     apply: wequiv_opn_sem; last exact: it_check_opn_sem h hd'.
     rewrite hd => s1 s2 e1 [hvalid _ _ _ _]; apply: rbindP => vs hes he1.
     have hev := alloc_es_declassifyP hvalid hd (negbT hdecl) he hes he1.
     exists e1; first by rewrite P'_globs.
     case: (d) he1 {hev} => [ty|len] /=; t_xrbindP.
-    * by move=> _ v _ dv _ <-; exact: preRelDeclassifyP.
-    by move=> p _ bs _ <-; exact: preRelDeclassifyP.
+    * by move=> _ v _ dv _ <-; exact: preRelDeclassify_refl.
+    by move=> p _ bs _ <-; exact: preRelDeclassify_refl.
   (* Syscall *)
   + move=> xs o es ii table1 rmap1 table2 rmap2 vme c2 h [hwf_vars hwf_varsz hwf_status].
     apply wequiv_syscall_esem => s1 s2 s1' [hvalid hstable hext hvalw hvalw'] /[dup] hsemu.
