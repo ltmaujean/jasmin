@@ -528,21 +528,9 @@ Qed.
 Lemma event_of_opn_uincl d m :
   wrequiv values_uincl (event_of_opn d m) (event_of_opn d m) preRelDeclassify.
 Proof.
-move=> vs1 vs2 e uincl.
-have {}uincl : value_uincl (nth (Vbool true) vs1 0) (nth (Vbool true) vs2 0).
-- apply: (Forall2_nth_default uincl); by case: ifP.
-case: d => [ty | n] /=; t_xrbindP.
-- move=> def v tr dv hdv <-.
-  have [v2' eqv ->] := value_uincl_fully_defined_value_eq def uincl tr.
-  rewrite (value_uincl_fully_defined uincl def) /=.
-  rewrite -(value_eq_declassify_val eqv) hdv /=.
-  eexists; first reflexivity. exact: preRelDeclassifyP.
-t_xrbindP=> /= p /truncate_val_word tr bs + <- /=.
-have [] := value_uincl_fully_defined_value_eq _ uincl tr.
-+ by move: tr => /truncate_valI [? [? [_ _ ->]]].
-move=> [] // ws' w' /andP [] /eqP ? /eqP; subst ws'.
-rewrite zero_extend_u => <- /truncate_val_word -> /= ->.
-eexists; first reflexivity. exact: preRelDeclassifyP.
+move=> vs1 vs2 e uincl he; exists e; first exact: event_of_opn_values_uincl uincl he.
+case: d he => [ty|n] /=; t_xrbindP.
+all: by move=> *; subst e; exact: preRelDeclassifyP.
 Qed.
 
 Lemma event_of_opn_eq d m :
