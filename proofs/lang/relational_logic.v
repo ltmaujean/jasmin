@@ -516,18 +516,15 @@ Lemma wkequiv_preRelDeclassify :
     (fun e => trigger_declassify e) (fun e => trigger_declassify e) relT.
 Proof. move=> ?? h; exact: (xrutt_trigger _ _ h). Qed.
 
-(* FIXME: is this OK or should it be propagated down to the following 4 proofs? *)
-Local Set Default Proof Using "rE_decl_eq".
-
 Lemma preRelDeclassify_refl dv :
   preRelDeclassify (Edeclassify dv) (Edeclassify dv).
-Proof.
+Proof using rE_decl_eq.
 rewrite /preRelDeclassify /EPreRel subevent_withErrorP; exact: rE_decl_eq_pre.
 Qed.
 
 Lemma event_of_opn_uincl d m :
   wrequiv values_uincl (event_of_opn d m) (event_of_opn d m) preRelDeclassify.
-Proof.
+Proof using rE_decl_eq.
 move=> vs1 vs2 e uincl he; exists e; first exact: event_of_opn_values_uincl uincl he.
 case: d he => [ty|n] /=; t_xrbindP.
 all: by move=> *; subst e; exact: preRelDeclassify_refl.
@@ -535,7 +532,7 @@ Qed.
 
 Lemma event_of_opn_eq d m :
   wrequiv eq (event_of_opn d m) (event_of_opn d m) preRelDeclassify.
-Proof.
+Proof using rE_decl_eq.
 apply/wrequiv_weaken/event_of_opn_uincl => // ?? ->; exact: values_uincl_refl.
 Qed.
 
