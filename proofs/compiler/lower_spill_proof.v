@@ -4,7 +4,7 @@ From mathcomp Require Import ssreflect ssrfun ssrbool eqtype.
 From ITree Require ITree.
 
 Require Import psem compiler_util.
-Require Import pseudo_operator sopn lower_spill.
+Require Import pseudo_operator sopn sopn_facts lower_spill.
 Import Utf8 Uint63.
 
 Set SsrOldRewriteGoalsOrder.  (* change Set to Unset when porting the file, then remove the line when requiring MathComp >= 2.6 *)
@@ -461,11 +461,6 @@ Proof using spill_prog_ok.
   split => //; apply: valid_env_sub hsub1 hval'.
 Qed.
 #[local] Hint Resolve checker_st_veP : core.
-
-(* FIXME: this is only used in the next lemma; should it be inlined? *)
-Local Lemma is_spill_op_is_Odeclassify o a :
-  is_Odeclassify o = Some a -> is_spill_op o = None.
-Proof. by case: o => [[]||]. Qed.
 
 Lemma it_lower_spill_fdP fn :
   wiequiv_f p p' ev ev (rpreF (eS:= eq_spec)) fn fn (rpostF (eS:=eq_spec)).
