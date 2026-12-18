@@ -3729,8 +3729,8 @@ Proof using P'_globs hshparams hsaparams is_move_opP hwf_pmap hwf_Slots hwf_sao.
   have := Hopn_aux (t := t) hopn hwf_pmap hwf_Slots h hvalid hext (stack_stable_wf_sao hstable hwf_sao).
   rewrite hd => -[s2' [vme' [[xs'' [t'' [o'' [es'' [[<- _ <- <-] _ hsem]]]]] hvalid' heq]]].
   exists s2'; first by rewrite P'_globs.
-  have [hv1 _] := sem_sopn_mem_stable hopn.
-  have [hv2 hs2] := sem_sopn_mem_stable hsem.
+  have [_ hv1] := sem_sopn_mem_stable hopn.
+  have [hs2 hv2] := sem_sopn_mem_stable hsem.
   exact: (it_check_cP_post hext hstable hvalw hvalw' hvalid hv1 hv2 hs2 hvalid' heq).
 Qed.
 
