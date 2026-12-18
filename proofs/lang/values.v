@@ -532,7 +532,7 @@ Proof.
   move=> /word_uincl_truncate h/h{h} ->; eauto.
 Qed.
 
-Lemma value_uincl_defined' v1 v2 :
+Lemma value_uincl_is_defined v1 v2 :
   value_uincl v1 v2 -> is_defined v1 -> is_defined v2.
 Proof.
 case: v1 => [b | z| len t| ws w | t i] /value_uinclE //; try by move=> ->.
@@ -559,12 +559,12 @@ Lemma value_uincl_fully_defined v1 v2 :
 Proof.
 case: v1 => [b | z | len t | ws w | t i] /value_uinclE //; try by move=> ->.
 - move=> [? ->]; exact: array_uincl_init.
-move=> [? [? [-> ?]]]; exact: value_uincl_defined'.
+move=> [? [? [-> ?]]]; exact: value_uincl_is_defined.
 Qed.
 
 Lemma value_uincl_defined wdb v1 v2 :
   value_uincl v1 v2 -> wdb || is_defined v1 -> wdb || is_defined v2.
-Proof. case: wdb => //; exact: value_uincl_defined'. Qed.
+Proof. case: wdb => //; exact: value_uincl_is_defined. Qed.
 
 Lemma value_uincl_DB {wdb: enforce_defined_variables} v1 v2 :
   value_uincl v1 v2 -> DB v1 -> DB v2.
