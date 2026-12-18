@@ -1697,9 +1697,7 @@ Proof using fv_correct rE_decl_eq.
   + move=> lvs tag op es ii /disj_fvars_vars_I_Copn [hfvlvs hfve].
     rewrite /lower_i.
     case h: lower_copn => [[[lvs' op'] es']|]; last first.
-    (* FIXME: The [unshelve] prefix is not used anywhere, so maybe this can
-       be written differently. *)
-    + by unshelve eapply wequiv_opn_rel_eq => //.
+    + by apply (wequiv_opn_rel_eq (sip:=sip)) with checker_st_eq_ex fvars => //.
     have hdecl := lower_copn_declneg h.
     apply (wequiv_opn_esem (sip:=sip)) => [|s0 s0' s1 hs00]; first by rewrite hdecl.
     rewrite /sem_sopn; t_xrbindP=> vs xs hsemes hexec hwrite.
